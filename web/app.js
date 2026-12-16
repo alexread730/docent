@@ -77,13 +77,36 @@ async function makeTour(d) {
   if (d.tour && $('#view').scrollTop < 80 && !d.notes.length && !$('.note')) render(); else { frame(); path(); }
 }
 
+/* ---------- auto-fix ---------- */
+const canFix = (p) => p.mine && !p.bot && (p.state === 'open' || p.state === 'draft');
+const FIXES = 'Fixes failed checks, conflicts and review comments, then pushes to this PR.';
+/** The checkbox. The same one shows on the PR and on its card. */
+function fixBox(p) {
+  if (!canFix(p)) return '';
+  const a = S.auto[p.id];
+  return `<label class="fix ${a?.state === 'you' ? 'needs' : (a?.state ?? '')}" title="${esc(a ? `${a.note}. ${FIXES}` : FIXES)}"><input type="checkbox" data-fix="${p.id}" ${a ? 'checked' : ''}><span>${a?.state === 'fixing' ? 'Fixing' : a?.state === 'you' ? 'Needs you' : 'Auto-fix'}</span></label>`;
+}
+/** Updates every checkbox in place, so nothing else on the page moves. */
+function fixes(auto) {
+  S.auto = auto;
+  for (const i of $$('[data-fix]')) {
+    const p = prById(i.dataset.fix), had = document.activeElement === i; if (!p) continue;
+    const n = el(fixBox(p) || '<i hidden></i>'); i.closest('.fix').replaceWith(n);
+    if (had) $('input', n)?.focus();
+  }
+}
+document.addEventListener('change', (e) => {
+  const i = e.target.closest?.('[data-fix]'); if (!i) return;
+  call('autofix', { id: i.dataset.fix, on: i.checked }).then(fixes).catch((x) => { i.checked = !i.checked; oops(x); });
+});
+
 /* ---------- frame ---------- */
 function frame() {
   const p = prById(S.pr), b = S.view === 'board', d = S.data.get(S.pr), burger = '<button id="burger" aria-label="Show pull requests">☰</button>';
   document.title = b || !p ? 'Docent' : `${p.title} · Docent`;
   $('#head').innerHTML = b || !p ? `${burger}<div class="t"><h1>Board</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>` :
     `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
-     ${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
+     ${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
   $('#burger').onclick = () => side(true);
   $$('.seg button').forEach((x) => (x.onclick = () => { S.view = x.dataset.v; render(); }));
   if ($('#retro')) $('#retro').onclick = async (e) => {
@@ -133,18 +156,20 @@ $('#view').addEventListener('scroll', () => {
 /* ---------- board ---------- */
 function board(v) {
   const now = Date.now(), live = S.prs.filter((p) => ['review', 'mine'].includes(p.group) && !p.bot);
-  const card = (p) => `<button class="card" data-pr="${p.id}"><b>${esc(p.title)}</b><div><span>${esc(p.repo)} ${p.n}</span>${p.group === 'review' ? `<span class="you">Review for ${esc(p.author)}</span>` : p.group === 'reviewed' ? '<span class="tag draft">You reviewed</span>' : `<span class="tag ${p.state}">${cap(p.state)}</span>`}</div></button>`;
+  const card = (p) => `<article class="card" data-pr="${p.id}"><button class="name">${esc(p.title)}</button><div><span>${esc(p.repo)} ${p.n}</span>${p.group === 'review' ? `<span class="you">Review for ${esc(p.author)}</span>` : p.group === 'reviewed' ? '<span class="tag draft">You reviewed</span>' : `<span class="tag ${p.state}">${cap(p.state)}</span>`}</div>${fixBox(p)}</article>`;
   const col = (name, ps, none) => `<section><h2>${name}<span>${ps.length}</span></h2>${ps.map(card).join('') || `<p style="color:var(--mute);padding:8px 4px">${none}</p>`}</section>`;
   const done = S.prs.filter((p) => p.group === 'reviewed' || (p.state === 'merged' && p.group === 'archive' && now - Date.parse(p.merged) < WEEK)).sort((a, b) => (b.merged ?? b.updated).localeCompare(a.merged ?? a.updated));
   const first = (a, b) => Number(b.group === 'review') - Number(a.group === 'review');
   v.innerHTML = `<div id="board">${col('Draft', live.filter((p) => p.state === 'draft').sort(first), 'No drafts.')}${col('In progress', live.filter((p) => p.state === 'open').sort(first), 'Nothing is waiting.')}${col('Done this week', done, 'Merged and reviewed PRs show here for a week.')}</div>`;
   v.scrollTop = 0;
-  $$('.card', v).forEach((c) => (c.onclick = () => open(c.dataset.pr)));
+  $$('.card', v).forEach((c) => (c.onclick = (e) => { if (!e.target.closest('.fix')) open(c.dataset.pr); }));
 }
 
 /* ---------- live updates ---------- */
 const es = new EventSource('/api/events'), on = (t, f) => es.addEventListener(t, (e) => f(JSON.parse(e.data)));
 on('prs', (prs) => { S.prs = prs; S.problem = null; lists(); if (S.view === 'board') { const t = $('#view').scrollTop; board($('#view')); $('#view').scrollTop = t; } else { const p = prById(S.pr), d = S.data.get(S.pr); if (p && d && d.pr.head !== p.head && S.view === 'tour') { drawn = null; path(); } } });
+on('auto', fixes);
+on('notice', (t) => void ask(t));
 on('problem', (m) => { S.problem = m; lists(); });
 on('usage', (u) => { S.usage = u; use(); });
 on('run', (r) => {
@@ -158,7 +183,7 @@ on('run', (r) => {
 /* ---------- keys and history ---------- */
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { close(); side(false); document.activeElement?.blur(); return; }
-  if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ((/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '/') { e.preventDefault(); if (innerWidth <= 900) side(true); $('#q').focus(); return; }
   const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!n || S.view === 'board') return;
   if (S.view === 'flow') { e.preventDefault(); step(S.step + n); } else if (drawn) { e.preventDefault(); go(S.stop + n); }

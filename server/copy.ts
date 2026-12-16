@@ -25,9 +25,9 @@ async function hasWork(dir: string, pr: Pr): Promise<boolean> {
 /**
  * Prepares a folder with the PR checked out, in Docent's own copy of the
  * repository. Your clones are only read. Someone else's PR gets a folder
- * whose push address does not exist.
+ * whose push address does not exist. With "clean", leftover work is an error.
  */
-export function checkout(pr: Pr, say: (text: string) => void): Promise<string> {
+export function checkout(pr: Pr, say: (text: string) => void, clean = false): Promise<string> {
   return inTurn(pr.repo, async () => {
     const repo = path.join(config.dataDir, 'repos', pr.repo), dir = path.join(config.dataDir, 'prs', `${pr.repo}-${pr.n}`);
     if (!existsSync(path.join(repo, 'HEAD'))) {
@@ -50,7 +50,10 @@ export function checkout(pr: Pr, say: (text: string) => void): Promise<string> {
     await git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base}:refs/remotes/origin/${pr.base}`, `+refs/pull/${pr.n}/head:refs/docent/${pr.n}`);
     const now = await git(repo, 'rev-parse', `refs/docent/${pr.n}`);
     if (existsSync(dir)) {
-      if (pr.mine && (await hasWork(dir, pr))) { say('Keeping the changes from your last run.'); return dir; }
+      if (pr.mine && (await hasWork(dir, pr))) {
+        // Auto-fix pushes by itself, so it must not carry along work the user has not seen.
+        if (clean) throw new Error(`Docent’s copy has changes from an earlier review that are not on GitHub. Push or remove them first: ${dir}`);
+        say('Keeping the changes from your last run.'); return dir; }
       if ((await git(dir, 'rev-parse', 'HEAD')) === now) { await git(dir, 'reset', '--hard', '--quiet', now); return dir; }
     }
     if (existsSync(dir)) await git(repo, 'worktree', 'remove', '--force', dir);

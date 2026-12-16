@@ -5,6 +5,7 @@ import { config } from './config.ts';
 import { drop, load, save, scan, usage } from './db.ts';
 import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs } from './github.ts';
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
+import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
 import { answer, onRun, recover, reply, savedRun, start, stop, stopAll } from './review.ts';
 import type { Note, Pr } from './types.ts';
@@ -16,8 +17,9 @@ const HOSTS = new Set([`localhost:${config.port}`, `127.0.0.1:${config.port}`]);
 /* live updates */
 const clients = new Set<ServerResponse>();
 const push = (type: string, data: unknown) => { for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); };
-onRun((run) => { push('run', run); if (run.status !== 'running') push('usage', usage()); });
+onRun((run) => { push('run', run); if (run.skill === 'auto-fix') push('auto', autoFixes()); if (run.status !== 'running') push('usage', usage()); });
 
+let notice = '';
 let syncing: Promise<void> | null = null, problem: string | null = null, synced = 0;
 /** Refreshes the lists, then loads new diffs ahead of time so they open at once. No tokens are used. */
 function sync(): Promise<void> {
@@ -26,11 +28,15 @@ function sync(): Promise<void> {
       const changed = await syncPrs();
       synced = Date.now();
       if (changed || problem) { problem = null; push('prs', allPrs()); }
+      let note = '';
+      await watch(findPr, (t) => { note = t; });
+      if (note && note !== notice) push('notice', note); // said once, not every minute
+      notice = note; push('auto', autoFixes());
       for (const p of allPrs()) if (!p.bot && (p.group === 'review' || p.group === 'mine' || p.group === 'reviewed')) await files(p).catch(() => {});
     } catch (e) { problem = e instanceof Error ? e.message : String(e); push('problem', problem); }
   })().finally(() => (syncing = null)));
 }
-setInterval(() => { if (clients.size) void sync(); }, config.syncMs).unref();
+setInterval(() => { if (clients.size || anyAutoFix()) void sync(); }, config.syncMs).unref();
 
 const notesKey = (pr: Pr) => `notes:${pr.id}`;
 const need = (id: unknown): Pr => { const p = findPr(String(id)); if (!p) throw new Error('Docent does not know this PR yet.'); return p; };
@@ -56,10 +62,11 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
     return undefined;
   },
   'POST /api/notes': (b) => { const p = need(b.id); if (Array.isArray(b.notes) && b.notes.length) save(notesKey(p), b.notes.slice(0, 200)); else drop(notesKey(p)); return true; },
+  'POST /api/autofix': (b) => { setAutoFix(need(b.id), b.on === true); if (b.on) void sync(); return autoFixes(); },
   'POST /api/retro': (b) => openRetro(need(b.id)),
   'POST /api/review': (b) => start(need(b.id), String(b.skill), !!b.deep, !!b.force),
   'POST /api/review/reply': (b) => (reply(need(b.id), String(b.text).slice(0, 8000), !!b.force), true),
-  'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, b.remember === true, String(b.note ?? '')), true),
+  'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, String(b.note ?? '')), true),
   'POST /api/review/stop': (b) => (stop(String(b.id)), true),
   'POST /api/limit': (b) => { const n = Number(b.limit); if (n > 0) save('limit', Math.round(n)); else drop('limit'); push('usage', usage()); return usage(); },
   'POST /api/sync': async () => { await sync(); return true; },
@@ -73,7 +80,7 @@ async function body(req: IncomingMessage): Promise<Body> {
 
 /** The page carries its first data, so the sidebar paints with the first frame. */
 function page(): string {
-  const boot = JSON.stringify({ prs: allPrs(), usage: usage(), problem, synced }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ prs: allPrs(), usage: usage(), auto: autoFixes(), problem, synced }).replace(/</g, '\\u003c');
   return readFileSync(path.join(WEB, 'index.html'), 'utf8').replace('/*BOOT*/', () => boot);
 }
 

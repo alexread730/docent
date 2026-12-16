@@ -5,15 +5,22 @@ Every tool call in a review passes through `server/policy.ts` before it runs. Th
 | | Your PR | Someone else's PR |
 | --- | --- | --- |
 | Read code, PRs and tickets | Yes | Yes |
-| Edit files | In Docent's copy | Only drafts in `.pr-review/` |
-| Commit, push | Asks first | Never |
+| Edit files | Yes | Only drafts in `.pr-review/` |
+| Commit, push to the PR branch | Yes | Never |
+| Force-push, amend, merge, mark ready, close | Asks first | Never |
+| Assign you to the PR | Asks first | Asks first |
 | Push to `main` | Never | Never |
 | Post comments | Asks first | Asks first |
-| Other commands | Asks first | Asks first |
+| A GitHub command that Docent cannot read | Claude's auto mode decides | Asks first |
+| Other commands | Claude's auto mode decides | Claude's auto mode decides |
 
 Two more layers protect other people's PRs:
 
 - The copy has a push address that does not exist.
 - Claude settings and hooks from the PR's branch are not loaded.
 
-The gate allows a shell command only when it can read all of it and every part only reads. If you change the gate, add the case to `test/policy.test.ts` first.
+Commands follow the same auto mode and saved rules as a normal Claude session, on every PR. The gate runs first, so a saved rule cannot skip a block or a question.
+
+On someone else's PR, auto mode can run that PR's code on your Mac, for example its tests. It can also change files in Docent's copy through the shell. Those changes cannot reach the PR.
+
+If you change the gate, add the case to `test/policy.test.ts` first.

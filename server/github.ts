@@ -20,7 +20,7 @@ async function gh(url: string, init: { method?: string; body?: string; accept?: 
   return res;
 }
 
-async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+export async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
   const res = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query, variables }) });
   if (!res.headers.get('content-type')?.includes('json')) throw new Error(`GitHub is not answering (${res.status}).`);
   const json = (await res.json()) as { data?: T; errors?: { message: string }[]; message?: string };

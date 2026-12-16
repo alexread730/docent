@@ -6,7 +6,7 @@ export const tok = (n) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixe
 export const base = (p) => p.slice(p.lastIndexOf('/') + 1);
 
 /** Everything the page knows. */
-export const S = { prs: [], usage: null, problem: null, pr: null, view: 'board', stop: 0, step: 0, open: {}, data: new Map(), making: new Set(), tourError: new Map() };
+export const S = { prs: [], usage: null, auto: {}, problem: null, pr: null, view: 'board', stop: 0, step: 0, open: {}, data: new Map(), making: new Set(), tourError: new Map() };
 export const prById = (id) => S.prs.find((p) => p.id === id);
 
 const post = (path, body, signal) => fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });

@@ -9,6 +9,7 @@ Node runs the TypeScript server as it is. The page is plain JavaScript modules w
 | `server/guide.ts` | Makes tours and explains code. |
 | `server/review.ts`, `server/copy.ts` | Run the review skills in Docent's own copy of the repository. |
 | `server/policy.ts` | Decides what a review may do. See [review safety](review-safety.md). |
+| `server/autofix.ts` | Watches PRs with Auto-fix on, and starts a fix when one is due. |
 | `server/retro.ts` | Finds the Claude sessions behind a merged PR and opens `/retro` in the Claude app. |
 | `web/` | The page. `code.js` draws the diff and notes, `flow.js` the data flow. |
 
@@ -21,6 +22,20 @@ Docent uses your Claude plan. It removes API keys from Claude's environment, so 
 - A tour runs once for each commit, only when you open the PR. Bot and merged PRs never get one by themselves.
 - An explanation is saved by the code it explains, so it stays free after a push that did not change that code.
 - The small total at the bottom left shows today's use. Click it to set a daily limit.
+
+## Auto-fix
+
+The checkbox shows on your own open and draft PRs, and on their cards. While it is on, Docent looks at the PR every minute, even with the page closed. Looking uses no tokens. Docent must be running.
+
+It starts a fix for a failed check, a merge conflict, or an open review comment from the organization or a bot. Claude fixes the code, commits, and pushes to the PR branch. It does not post comments, resolve threads, or merge.
+
+- Each failed check is tried once for each commit, and each comment once.
+- After three fixes in a row it pauses. Turn the checkbox off and on to start again.
+- It does not start past your daily limit.
+- It does not start when Docent's copy has changes that are not on GitHub.
+- It turns itself off when the PR is merged or closed.
+
+"Needs you" means that something is left for you, such as a comment to answer. Point at it to see why. Open Review to read the report.
 
 ## Retro
 

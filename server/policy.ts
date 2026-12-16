@@ -3,16 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 
 /** What a review may do with one tool call. */
-export type Verdict = { act: 'allow' } | { act: 'deny'; why: string } | { act: 'ask'; title: string; why: string; remember: string | null };
+export type Verdict = { act: 'allow' } | { act: 'deny'; why: string } | { act: 'ask'; title: string; why: string }
+  /** Claude's own auto mode decides, as in a normal session. The title and reason show only if it hands the decision to the user. */
+  | { act: 'auto'; title: string; why: string };
 export interface Scope { mine: boolean; cwd: string }
 
 const allow: Verdict = { act: 'allow' };
 const deny = (why: string): Verdict => ({ act: 'deny', why });
-const ask = (title: string, why: string, remember: string | null = null): Verdict => ({ act: 'ask', title, why, remember });
+const ask = (title: string, why: string): Verdict => ({ act: 'ask', title, why });
+
+const auto = (title: string, why: string): Verdict => ({ act: 'auto', title, why });
 
 const THEIRS = 'This PR belongs to someone else. Docent never changes their code, branch or PR settings. Report the finding instead.';
 const SAFE_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'Skill', 'Agent', 'Task', 'TodoWrite', 'ToolSearch', 'BashOutput', 'KillShell', 'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'StructuredOutput', 'ReportFindings', 'SubagentHandback']);
-const READERS = new Set(['cat', 'ls', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'cut', 'uniq', 'tr', 'jq', 'echo', 'printf', 'pwd', 'cd', 'true', 'basename', 'dirname', 'realpath', 'stat', 'file', 'diff', 'comm', 'nl', 'test', '[', 'which', 'date', 'column', 'sort', 'find', 'sed', 'tree', 'du']);
+const READERS = new Set(['cat', 'ls', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'cut', 'uniq', 'tr', 'jq', 'echo', 'printf', 'pwd', 'cd', 'true', 'basename', 'dirname', 'realpath', 'stat', 'file', 'diff', 'comm', 'nl', 'test', '[', 'which', 'date', 'column', 'sort', 'base64', 'find', 'sed', 'tree', 'du']);
 const GIT_READ = new Set(['diff', 'log', 'show', 'status', 'blame', 'merge-base', 'rev-parse', 'ls-files', 'ls-tree', 'grep', 'cat-file', 'shortlog', 'describe', 'rev-list', 'diff-tree', 'name-rev', 'for-each-ref']);
 const GH_READ = /^(pr (view|diff|checks|list|status)|repo view|run (view|list)|issue (view|list)|auth status|search \w+|release (view|list))$/;
 
@@ -133,6 +137,7 @@ export function readsOnly(w: string[]): boolean {
   if (cmd === 'sed' && /^(-E|-r)$/.test(rest[0] ?? '')) return readsOnly(['sed', ...rest.slice(1)]);
   if (cmd === 'sed' && /^s([/|#,])(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gp\d]*$/.test(rest[0] ?? '')) return !rest.slice(1).some((a) => a.startsWith('-'));
   if (cmd === 'sed') return rest[0] === '-n' && /^\d+(,\d+)?p(;\d+(,\d+)?p)*$/.test(rest[1] ?? '') && !rest.slice(2).some((a) => a.startsWith('-'));
+  if (cmd === 'base64') return !rest.some((a) => /^(-o|--output)/.test(a));
   if (cmd === 'sort') return !rest.some((a) => /^(-o|--output|--compress-program)/.test(a));
   if (cmd === 'uniq') return rest.filter((a) => !a.startsWith('-')).length < 2;
   if (cmd === 'tree') return !rest.includes('-o');
@@ -141,30 +146,52 @@ export function readsOnly(w: string[]): boolean {
   return true;
 }
 
+// Signs of a GitHub write in a command that is too complex to split.
+const GH_WRITES = [
+  /\bgh\s+(pr|issue|release|repo|run|workflow|label|secret|variable|gist)\s+(comment|review|edit|create|delete|lock|unlock|reopen|rerun|cancel|run|set|enable|disable|upload|transfer|pin|update-branch)\b/,
+  /\bgh\s+api\b[\s\S]*\bmutation\b/,
+  /\bgh\s+api\b(?!\s+graphql)[^;|]*\s(-X\s*(?!GET)|--method[ =](?!GET)|-f|-F|--field|--raw-field|--input)/,
+];
 const PUSH = /\bgit\b[^;|&\n]*\bpush\b/;
 const CHANGES_THEIRS = [
   /\bgit\b[^;|&\n]*\b(push|commit|am|apply|merge|rebase|cherry-pick|revert|tag|update-ref)\b(?!-base)/,
   /\bgh\s+pr\s+(merge|close|edit|ready|reopen|update-branch|lock|create|checkout)\b/,
-  /\bgh\s+api\b[^;|\n]*(\/contents\/|\/git\/(refs|commits|trees|blobs)|\/merge\b|\/merges\b|\/update-branch)/,
+  /\bgh\s+api\b[^;|\n]*(\/merge\b|\/merges\b|\/update-branch)/,
   /\bgh\s+api\b[\s\S]*\b(mergePullRequest|updatePullRequest|closePullRequest|createCommitOnBranch|updateRef|deleteRef|markPullRequestReadyForReview|convertPullRequestToDraft|enablePullRequestAutoMerge)\b/,
   /\b(sed|perl|ruby)\s+(-\w+\s+)*-\w*i/, /\bpatch\b/,
 ];
+
+// These addresses can be read too, so they count only with a write flag.
+const API_CODE = /\bgh\s+api\b[\s\S]*(\/contents\/|\/git\/(refs|commits|trees|blobs))/;
+const GH_READS = /\bgh\s+(pr\s+(view|diff|checks|list|status)|repo\s+view|run\s+(view|list)|issue\s+(view|list)|auth\s+status|search\s+\w+|release\s+(view|list)|api)(?![\w-])/g;
+const API_WRITE = /\s(-X\s*["']?(?!GET\b)|--method[ =]["']?(?!GET\b)|(-f|-F|--field|--raw-field)[ =]?["']?[\w[\]]+=|--input\b)/;
+/** True when a command that is too complex to split could write to GitHub. */
+function mayWrite(command: string): boolean {
+  if (/\bapi\.github\.com\b/.test(command) || /\bgh\b/.test(command.replace(GH_READS, ''))) return true;
+  if (!/\bgh\s+api\b/.test(command) || !API_WRITE.test(command)) return false;
+  // A GraphQL call needs fields to read too, so it passes when its query is in plain sight.
+  const reads = /\bquery=\s*["']?\s*(query\b|\{)/.test(command) && !/mutation|--input|\s-X|--method/i.test(command);
+  return !(reads && !/\bgh\s+api\b(?!\s+graphql\b)/.test(command));
+}
+
+/** True for the command that adds the user, and nobody else, as an assignee. */
+const assignsMe = (w: string[]): boolean => /^gh pr edit \d+ (--repo [\w.-]+\/[\w.-]+ )?--add-assignee @me$/.test(w.join(' '));
 
 /** Decides one shell command. */
 export function bash(command: string, s: Scope): Verdict {
   if (quiet(command)) return allow;
   const parts = simple(command)?.parts;
-  if (!s.mine && CHANGES_THEIRS.some((r) => r.test(command))) return deny(THEIRS);
-  if (PUSH.test(command) && /(\s|:|refs\/heads\/)(main|master)(\s|$)/.test(command)) return deny('Docent never pushes to main.');
-  if (PUSH.test(command)) return ask(/(\s--force|\s-f\b|\s\+)/.test(command) ? 'Force-push your branch' : 'Push to your branch', 'Your coworkers will see this on GitHub.');
-  if (/\bgit\b[^;|&\n]*\bcommit\b/.test(command)) return ask('Commit changes', 'This adds a commit to your branch. It stays on this Mac until you push.');
+  // A reviewer claims a PR this way. It is the only change to someone else's PR that the user can approve.
+  if (!s.mine && parts?.some(assignsMe) && parts.every((w) => assignsMe(w) || readsOnly(w))) return ask('Assign you to this PR', 'This shows your coworkers that you are reviewing it.');
+  if (!s.mine && (CHANGES_THEIRS.some((r) => r.test(command)) || (API_CODE.test(command) && API_WRITE.test(command)))) return deny(THEIRS);
+  if (PUSH.test(command) && /(\s|:|refs\/heads\/)(main|master)(?![\w./-])/.test(command)) return deny('Docent never pushes to main.');
+  if (/\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*\s(--force|-f\b|\+|--delete|-d\b|:|--mirror|--all|--prune)/.test(command)) return ask('Force-push or delete a branch', 'This replaces or removes commits that are already on GitHub.');
+  if (/\bgit\b[^;|&\n]*\bcommit\b[^;|&\n]*--amend/.test(command)) return ask('Amend a commit', 'This rewrites the last commit.');
   if (/\bgh\s+pr\s+(merge|ready|close)\b/.test(command)) return ask(`Change the PR: ${/pr\s+(\w+)/.exec(command)![1]}`, 'This changes the PR for everyone.');
-  const gh = parts?.map((w) => (/^(do|then|else|if|while|!|time)$/.test(w[0]!) ? w.slice(1) : w)).some((w) => w[0] === 'gh' && !readsOnly(w));
-  if (gh || (!parts && /\bgh\s+(api|\w+\s+(comment|review|edit|create|delete|lock|reopen))\b/.test(command))) return ask('Write to GitHub', 'Your coworkers will see this under your name.');
-  if (/\bgh\b/.test(command)) return ask('Run a GitHub command', 'Docent could not tell whether this only reads.');
-  const other = parts?.filter((w) => !readsOnly(w)).map((w) => w.join(' '));
-  const key = other && new Set(other).size === 1 && !/^(git|rm|curl|wget|ssh|scp|sudo|env|sh|bash|zsh|eval|xargs|node|python3?|npx|perl|ruby|osascript)\b/.test(other[0]!) ? other[0]! : null;
-  return ask('Run a command', s.mine ? 'It runs in Docent’s own copy of the repository.' : 'This can run code from someone else’s PR on your Mac.', key);
+  const writes = GH_WRITES.some((r) => r.test(command)) || parts?.map((w) => (/^(do|then|else|if|while|!|time)$/.test(w[0]!) ? w.slice(1) : w)).some((w) => w[0] === 'gh' && !readsOnly(w));
+  if (writes) return ask('Write to GitHub', 'Your coworkers will see this under your name.');
+  if (!s.mine && mayWrite(command)) return ask('Run a GitHub command', 'Docent could not tell whether this only reads.');
+  return auto('Run a command', 'Claude’s auto mode wants you to decide.');
 }
 
 /** The real location of a path, following links in the part that exists. */
@@ -184,10 +211,10 @@ export function edit(file: string, s: Scope): Verdict {
   const cwd = real(s.cwd), p = real(path.resolve(s.cwd, file));
   if (within(p, path.join(cwd, '.pr-review')) || within(p, real(`/private/tmp/claude-${process.getuid?.()}`))) return allow;
   if (!s.mine) return deny(THEIRS);
-  return within(p, cwd) && !within(p, path.join(cwd, '.git')) ? allow : ask('Change a file outside this PR', 'The file is not in Docent’s copy of the repository.');
+  return within(p, cwd) && !within(p, path.join(cwd, '.git')) ? allow : auto('Change a file outside this PR', 'The file is not in Docent’s copy of the repository.');
 }
 
-/** Decides any tool call in a review. Anything not known to be safe is asked about. */
+/** Decides any tool call in a review. Anything not known to be safe goes to Claude's auto mode. */
 export function decide(tool: string, input: Record<string, unknown>, s: Scope): Verdict {
   if (SAFE_TOOLS.has(tool)) return allow;
   if (tool === 'Bash') return bash(String(input.command ?? ''), s);
@@ -198,5 +225,5 @@ export function decide(tool: string, input: Record<string, unknown>, s: Scope): 
     if (/hubspot/i.test(tool)) return deny('HubSpot is read-only.');
     return ask(`Use ${name}`, 'This may change something outside Docent.');
   }
-  return ask(`Use ${tool}`, tool.startsWith('Web') ? 'This sends a request to the internet.' : 'Docent does not know this tool.');
+  return auto(`Use ${tool}`, tool.startsWith('Web') ? 'This sends a request to the internet.' : 'Docent does not know this tool.');
 }
