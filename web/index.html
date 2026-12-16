@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Docent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23131519'/%3E%3Crect x='3' y='6' width='10' height='5' rx='1' fill='%23f5cf4b' transform='rotate(-8 8 8)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/lib.js"><link rel="modulepreload" href="/code.js"><link rel="modulepreload" href="/flow.js"><link rel="modulepreload" href="/review.js">
+</head>
+<body>
+<aside id="side" aria-label="Pull requests">
+  <div class="brand"><i></i>Docent</div>
+  <div class="find"><input id="q" aria-label="Find a PR or paste a link" placeholder="Find, or paste a PR link" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
+  <button class="nav" id="toBoard"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2" width="3.4" height="12" rx="1"/><rect x="6.4" y="2" width="3.4" height="8" rx="1"/><rect x="11" y="2" width="3.4" height="5" rx="1"/></svg>Board</button>
+  <div id="lists"></div>
+  <button id="use" aria-haspopup="true"></button>
+</aside>
+<main>
+  <header id="head"></header>
+  <nav id="path" aria-label="Tour stops"></nav>
+  <div id="view" tabindex="-1"></div>
+  <div id="over"></div>
+</main>
+<script type="application/json" id="boot">/*BOOT*/</script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

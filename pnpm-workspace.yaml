@@ -1,0 +1,3 @@
+# Docent runs the Claude Code already installed on this Mac, so the SDK's own ~200 MB copy is not needed.
+ignoredOptionalDependencies:
+  - "@anthropic-ai/claude-agent-sdk-*"

@@ -1,0 +1,31 @@
+export type State = 'draft' | 'open' | 'merged' | 'closed';
+/** Where a PR sits in the sidebar. */
+export type Group = 'review' | 'mine' | 'bots' | 'reviewed' | 'archive' | 'opened';
+
+export interface Pr {
+  id: string; repo: string; n: number; title: string; ticket: string | null; state: State;
+  author: string; mine: boolean; bot: boolean; group: Group; head: string; branch: string; base: string;
+  add: number; del: number; files: number; updated: string; merged: string | null; url: string;
+}
+
+/** One diff row: kind ("@" is a gap), old line, new line, text. */
+export type Row = [kind: ' ' | '+' | '-' | '@', old: number, now: number, text: string];
+export interface DiffFile { path: string; from: string | null; status: 'new' | 'changed' | 'deleted' | 'renamed' | 'binary'; add: number; del: number; role: Role; rows: Row[] }
+export type Role = 'contract' | 'entry' | 'logic' | 'data' | 'other' | 'config' | 'test' | 'generated';
+
+export interface Stop { path: string; name: string; title: string; note: string; start: number; end: number }
+export interface FlowStep {
+  lane: number; leg: 'out' | 'turn' | 'back'; label: string; detail: string; title: string; text: string; path: string; line: number;
+  caption: string; fields: { name: string; note: string; changed: boolean }[]; rows: { id: string; label: string; value: number }[];
+}
+export interface Tour { summary: string; stops: Stop[]; flow: { title: string; intro: string; lanes: string[]; steps: FlowStep[] } | null }
+
+export interface Note { id: string; path: string; a: string; b: string; text: string; qa: { q: string | null; a: string }[] }
+
+export interface Finding { path: string; line: number; level: 'fix' | 'check' | 'note'; title: string; detail: string }
+export interface Approval { id: string; title: string; detail: string; why: string; remember: string | null }
+export interface Run {
+  id: string; pr: string; head: string; skill: string; deep: boolean; status: 'preparing' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
+  activity: string; items: { who: 'claude' | 'you' | 'docent'; text: string }[]; findings: Finding[]; approvals: Approval[];
+  started: number; ended: number | null; tokens: number; session: string | null;
+}
