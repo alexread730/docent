@@ -274,3 +274,7 @@ header .m{font-size:12.5px;color:var(--mute);display:flex;gap:10px;white-space:n
 .fix.fixing input{animation:pulse 1.2s ease-in-out infinite}
 .fix.needs span{color:var(--mark)}
 .card .fix{margin-top:10px;font-size:12px}
+.pop.past{max-height:min(560px,calc(100vh - 80px));overflow-y:auto;overscroll-behavior:contain}
+.past .o b{font-weight:540;line-height:1.4}.past .o small{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:3px}
+.past .o small span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.past .tag{margin:0;flex:none}.past em{font-style:normal;color:var(--mark);flex:none}
+.past [aria-current]{background:var(--hover)}.past .more{text-align:center;color:var(--mute)}.past p{padding:10px 12px;color:var(--mute);margin:0}

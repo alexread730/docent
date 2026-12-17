@@ -10,6 +10,7 @@ Node runs the TypeScript server as it is. The page is plain JavaScript modules w
 | `server/review.ts`, `server/copy.ts` | Run the review skills in Docent's own copy of the repository. |
 | `server/policy.ts` | Decides what a review may do. See [review safety](review-safety.md). |
 | `server/autofix.ts` | Watches PRs with Auto-fix on, and starts a fix when one is due. |
+| `server/reviewed.ts` | Lists the coworkers' PRs you reviewed. |
 | `server/retro.ts` | Finds the Claude sessions behind a merged PR and opens `/retro` in the Claude app. |
 | `web/` | The page. `code.js` draws the diff and notes, `flow.js` the data flow. |
 
@@ -36,6 +37,10 @@ It starts a fix for a failed check, a merge conflict, or an open review comment 
 - It turns itself off when the PR is merged or closed.
 
 "Needs you" means that something is left for you, such as a comment to answer. Point at it to see why. Open Review to read the report.
+
+## Reviewed
+
+The Reviewed button is on the board and on other people's PRs. It lists the PRs you reviewed, newest first, with your verdict. Pick one to open it. "Docent report" means that Docent still has its own review, which opens beside the code. "Not posted" means that the review ran only in Docent. Renovate and other bot PRs are left out.
 
 ## Retro
 

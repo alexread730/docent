@@ -31,3 +31,5 @@ export interface Run {
 }
 /** Auto-fix on one PR, as the checkbox shows it. 'you' means it waits for the user. */
 export interface AutoFix { state: 'watching' | 'fixing' | 'you'; note: string }
+/** A coworker's PR that the user reviewed. "report" means that Docent still has its own review of it. */
+export interface Reviewed { id: string; repo: string; n: number; title: string; author: string; state: State; verdict: string; at: number; report: boolean }

@@ -7,6 +7,7 @@ import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs } from './
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
+import { reviewed, savedReviewed } from './reviewed.ts';
 import { answer, onRun, recover, reply, savedRun, start, stop, stopAll } from './review.ts';
 import type { Note, Pr } from './types.ts';
 
@@ -19,7 +20,7 @@ const clients = new Set<ServerResponse>();
 const push = (type: string, data: unknown) => { for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); };
 onRun((run) => { push('run', run); if (run.skill === 'auto-fix') push('auto', autoFixes()); if (run.status !== 'running') push('usage', usage()); });
 
-let notice = '';
+let notice = '', listed = 0;
 let syncing: Promise<void> | null = null, problem: string | null = null, synced = 0;
 /** Refreshes the lists, then loads new diffs ahead of time so they open at once. No tokens are used. */
 function sync(): Promise<void> {
@@ -28,6 +29,7 @@ function sync(): Promise<void> {
       const changed = await syncPrs();
       synced = Date.now();
       if (changed || problem) { problem = null; push('prs', allPrs()); }
+      if (Date.now() - listed > 10 * 60_000) { listed = Date.now(); void reviewed(null).catch(() => {}); }
       let note = '';
       await watch(findPr, (t) => { note = t; });
       if (note && note !== notice) push('notice', note); // said once, not every minute
@@ -46,6 +48,7 @@ type Body = Record<string, any>;
 const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) => unknown> = {
   'POST /api/open': (b) => { if (!SLUG.test(b.repo) || !Number.isInteger(b.n)) throw new Error('That is not a PR link.'); return openPr(b.repo, b.n); },
   'POST /api/search': (b) => searchPrs(String(b.text).slice(0, 80)),
+  'POST /api/reviewed': (b) => b.saved ? savedReviewed() : reviewed(typeof b.after === 'string' ? b.after : null),
   'POST /api/pr': async (b) => { const p = need(b.id); return { pr: p, files: await files(p), tour: savedTour(p), notes: load<Note[]>(notesKey(p)) ?? [], run: savedRun(p.id) }; },
   'POST /api/lines': (b) => fileLines(need(b.id), String(b.path)),
   'POST /api/tour': async (b) => { const t = await makeTour(need(b.id), !!b.force); push('usage', usage()); return t; },

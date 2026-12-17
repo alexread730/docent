@@ -28,11 +28,11 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
   return json.data;
 }
 
-interface Node {
+export interface Node {
   number: number; title: string; url: string; isDraft: boolean; state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefOid: string; headRefName: string; baseRefName: string;
   additions: number; deletions: number; changedFiles: number; updatedAt: string; mergedAt: string | null; author: { login: string; __typename: string } | null; repository: { name: string };
 }
-const FIELDS = `fragment F on PullRequest { number title url isDraft state headRefOid headRefName baseRefName additions deletions changedFiles updatedAt mergedAt author { login __typename } repository { name } }`;
+export const FIELDS = `fragment F on PullRequest { number title url isDraft state headRefOid headRefName baseRefName additions deletions changedFiles updatedAt mergedAt author { login __typename } repository { name } }`;
 
 /** Turns a conventional-commit title into a plain sentence and a ticket key. */
 export function cleanTitle(raw: string): { title: string; ticket: string | null } {
@@ -41,7 +41,8 @@ export function cleanTitle(raw: string): { title: string; ticket: string | null 
   return { title: t[0]!.toUpperCase() + t.slice(1), ticket };
 }
 
-const toPr = (n: Node, group: Group, me: string): Pr => {
+/** Turns GitHub's data into Docent's. */
+export const toPr = (n: Node, group: Group, me: string): Pr => {
   const state: State = n.state === 'MERGED' ? 'merged' : n.state === 'CLOSED' ? 'closed' : n.isDraft ? 'draft' : 'open';
   const author = n.author?.login ?? 'ghost';
   return {
