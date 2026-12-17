@@ -91,12 +91,12 @@ export async function syncPrs(): Promise<boolean> {
   const o = `org:${config.owner} is:pr`, week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const find = async (q: string, n: number) => (await graphql<{ search: { nodes: Node[] } }>(
     `query ($q: String!) { search(type: ISSUE, first: ${n}, query: $q) { nodes { ...F } } } ${FIELDS}`, { q: `${o} ${q} sort:updated-desc` })).search.nodes;
-  const [who, review, assigned, mine, merged, reviewed] = await Promise.all([
+  const [who, review, assigned, mine, merged, reviewedOpen, reviewedMerged] = await Promise.all([
     graphql<{ viewer: { login: string } }>('{ viewer { login } }', {}),
     find('is:open review-requested:@me', 100), find('is:open assignee:@me', 50), find('is:open author:@me', 100),
-    find('is:merged author:@me', 50), find(`reviewed-by:@me -author:@me updated:>=${week}`, 50)]);
+    find('is:merged author:@me', 50), find('is:open reviewed-by:@me -author:@me', 50), find(`is:merged reviewed-by:@me -author:@me updated:>=${week}`, 50)]);
   const me = who.viewer.login, before = new Map(allPrs().map((p) => [p.id, p]));
-  const prs = group({ review, assigned, mine, merged, reviewed }, me).map((p) => { const old = before.get(p.id); return old?.state === p.state ? { ...p, review: old.review ?? null } : p; });
+  const prs = group({ review, assigned, mine, merged, reviewed: [...reviewedOpen, ...reviewedMerged] }, me).map((p) => { const old = before.get(p.id); return old?.state === p.state ? { ...p, review: old.review ?? null } : p; });
   save('me', me);
   const changed = JSON.stringify(load('prs')) !== JSON.stringify(prs);
   if (changed) save('prs', prs);

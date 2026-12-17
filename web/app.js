@@ -161,12 +161,12 @@ $('#view').addEventListener('scroll', () => {
 
 /* ---------- board ---------- */
 function board(v) {
-  const now = Date.now(), live = S.prs.filter((p) => ['review', 'mine'].includes(p.group) && !p.bot);
+  const now = Date.now(), live = S.prs.filter((p) => ['review', 'mine', 'reviewed'].includes(p.group) && !p.bot);
   const card = (p) => `<article class="card" data-pr="${p.id}"><button class="name">${esc(p.title)}</button><div><span>${esc(p.repo)} ${p.n}</span><span class="end">${p.group === 'review' ? `<span class="you">Review for ${esc(p.author)}</span>` : p.group === 'reviewed' ? '<span class="tag draft">You reviewed</span>' : `<span class="tag ${p.state}">${cap(p.state)}</span>`}${status(p)}</span></div>${fixBox(p)}</article>`;
   const col = (name, ps, none) => `<section><h2>${name}<span>${ps.length}</span></h2>${ps.map(card).join('') || `<p style="color:var(--mute);padding:8px 4px">${none}</p>`}</section>`;
-  const done = S.prs.filter((p) => p.group === 'reviewed' || (p.state === 'merged' && p.group === 'archive' && now - Date.parse(p.merged) < WEEK)).sort((a, b) => (b.merged ?? b.updated).localeCompare(a.merged ?? a.updated));
+  const done = S.prs.filter((p) => p.state === 'merged' && p.group === 'archive' && now - Date.parse(p.merged) < WEEK).sort((a, b) => b.merged.localeCompare(a.merged));
   const first = (a, b) => Number(b.group === 'review') - Number(a.group === 'review');
-  v.innerHTML = `<div id="board">${col('Draft', live.filter((p) => p.state === 'draft').sort(first), 'No drafts.')}${col('In progress', live.filter((p) => p.state === 'open').sort(first), 'Nothing is waiting.')}${col('Done this week', done, 'Merged and reviewed PRs show here for a week.')}</div>`;
+  v.innerHTML = `<div id="board">${col('Draft', live.filter((p) => p.state === 'draft').sort(first), 'No drafts.')}${col('In progress', live.filter((p) => p.state === 'open').sort(first), 'Nothing is waiting.')}${col('Done this week', done, 'Merged PRs show here for a week.')}</div>`;
   v.scrollTop = 0;
   $$('.card', v).forEach((c) => (c.onclick = (e) => { if (!e.target.closest('.fix')) open(c.dataset.pr); }));
 }

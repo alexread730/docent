@@ -38,6 +38,10 @@ It starts a fix for a failed check, a merge conflict, or an open review comment 
 
 "Needs you" means that something is left for you, such as a comment to answer. Point at it to see why. Open Review to read the report.
 
+## Board
+
+A PR stays in Draft or In progress until it is merged, also after you review it. Done this week shows the PRs that merged in the last seven days: your own, and the ones you reviewed.
+
 ## Review status
 
 Cards, sidebar rows and PR pages show where a PR stands: approved, changes requested, or awaiting approval. Docent follows GitHub's decision. Where the base branch needs no review, it uses the reviews themselves. The statuses load just after the lists, and update every minute while Docent is open in a browser.
