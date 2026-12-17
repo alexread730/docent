@@ -20,7 +20,7 @@ Everything Docent saves is in `~/.docent`. You can delete that folder at any tim
 
 Docent uses your Claude plan. It removes API keys from Claude's environment, so it cannot switch to paid API use.
 
-- A tour runs once for each commit, only when you open the PR. Bot and merged PRs never get one by themselves.
+- A tour runs only when you pick "Make a tour", and once for each commit. Opening a PR uses no tokens.
 - An explanation is saved by the code it explains, so it stays free after a push that did not change that code.
 - The small total at the bottom left shows today's use. Click it to set a daily limit.
 

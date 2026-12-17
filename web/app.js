@@ -59,15 +59,11 @@ function open(id, push = true) {
   S.pr = id; S.view = 'tour'; S.stop = 0; S.step = 0; side(false);
   if (push) history.pushState(null, '', `/${id.replace('#', '/')}`);
   const hit = S.data.get(id);
-  if (hit && hit.pr.head === prById(id)?.head) { render(); return void autoTour(hit); }
+  if (hit && hit.pr.head === prById(id)?.head) return render();
   frame(); $('#view').innerHTML = ''; path();
-  get(id).then((d) => { if (S.pr === id && S.view !== 'board') { render(); autoTour(d); } }).catch((e) => { if (S.pr === id) $('#view').innerHTML = `<div class="empty"><h2>This PR did not load</h2><p>${esc(e.message)}</p></div>`; });
+  get(id).then((d) => { if (S.pr === id && S.view !== 'board') render(); }).catch((e) => { if (S.pr === id) $('#view').innerHTML = `<div class="empty"><h2>This PR did not load</h2><p>${esc(e.message)}</p></div>`; });
 }
-/** Tours start by themselves only for open PRs by people, and never past the daily limit. */
-function autoTour(d) {
-  const u = S.usage;
-  if (!d.tour && !d.pr.bot && (d.pr.state === 'open' || d.pr.state === 'draft') && d.files.length && !(u?.limit && u.today >= u.limit) && !S.tourError.has(d.pr.id + d.pr.head)) void makeTour(d);
-}
+/** Makes the tour when the user asks for it. It costs tokens, so opening a PR never starts one. */
 async function makeTour(d) {
   const id = d.pr.id; if (S.making.has(id)) return;
   S.making.add(id); S.tourError.delete(id + d.pr.head); if (S.pr === id) path();
@@ -133,7 +129,7 @@ function path() {
     $$('[data-s]', bar).forEach((b) => (b.onclick = () => go(+b.dataset.s))); return here();
   }
   const err = d && S.tourError.get(S.pr + d.pr.head), p = prById(S.pr), moved = d && p && d.pr.head !== p.head;
-  bar.innerHTML = `<div class="status">${!d ? '<span class="dot"></span>Loading' : moved ? 'New commits were pushed.<button id="do">Reload</button>' : S.making.has(S.pr) ? '<span class="dot"></span>The guide is choosing the stops. You can start reading.' : d.tour ? 'The tour is ready.<button id="do">Show it</button>' : `${err ? esc(err) : 'Files in reading order.'}<button id="do">${err ? 'Try again' : 'Make a tour'}</button>`}</div>`;
+  bar.innerHTML = `<div class="status">${!d ? '<span class="dot"></span>Loading' : moved ? 'New commits were pushed.<button id="do">Reload</button>' : S.making.has(S.pr) ? '<span class="dot"></span>The guide is choosing the stops. You can start reading.' : d.tour ? 'The tour is ready.<button id="do">Show it</button>' : `${d.files.length ? `<button id="do" class="start">${err ? 'Try again' : 'Make a tour'}</button>` : ''}${err ? esc(err) : 'Files in reading order.'}`}</div>`;
   if ($('#do')) $('#do').onclick = () => (moved ? (S.data.delete(S.pr), open(S.pr, false)) : d.tour ? render() : makeTour(d));
 }
 function here() { $$('#path [data-s]').forEach((b, k) => { b.classList.toggle('on', k === S.stop); b.classList.toggle('seen', k < S.stop); k === S.stop ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); }); }
