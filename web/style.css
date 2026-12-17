@@ -278,3 +278,6 @@ header .m{font-size:12.5px;color:var(--mute);display:flex;gap:10px;white-space:n
 .past .o b{font-weight:540;line-height:1.4}.past .o small{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:3px}
 .past .o small span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.past .tag{margin:0;flex:none}.past em{font-style:normal;color:var(--mark);flex:none}
 .past [aria-current]{background:var(--hover)}.past .more{text-align:center;color:var(--mute)}.past p{padding:10px 12px;color:var(--mute);margin:0}
+.rv{display:inline-flex;align-items:center;gap:5px;color:var(--mute);white-space:nowrap}.rv.approved{color:var(--add)}.rv.changes{color:var(--del)}
+.rv svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.row .rv{grid-column:2;justify-self:end}.card .end{display:flex;align-items:center;gap:8px;min-width:0}#rvs:empty{display:none}

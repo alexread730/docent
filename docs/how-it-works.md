@@ -38,6 +38,10 @@ It starts a fix for a failed check, a merge conflict, or an open review comment 
 
 "Needs you" means that something is left for you, such as a comment to answer. Point at it to see why. Open Review to read the report.
 
+## Review status
+
+Cards, sidebar rows and PR pages show where a PR stands: approved, changes requested, or awaiting approval. Docent follows GitHub's decision. Where the base branch needs no review, it uses the reviews themselves. The statuses load just after the lists, and update every minute while Docent is open in a browser.
+
 ## Reviewed
 
 The Reviewed button is on the board and on other people's PRs. It lists the PRs you reviewed, newest first, with your verdict. Pick one to open it. "Docent report" means that Docent still has its own review, which opens beside the code. "Not posted" means that the review ran only in Docent. Renovate and other bot PRs are left out.

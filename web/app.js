@@ -1,4 +1,4 @@
-import { $, $$, ask, call, cap, el, esc, oops, prById, S, tok } from '/lib.js';
+import { $, $$, ask, call, cap, el, esc, oops, prById, S, status, tok } from '/lib.js';
 import { drawFindings, drawTour, layout, showFinding, showLine, showStop, stops } from '/code.js';
 import { drawFlow, step } from '/flow.js';
 import { close, isOpen, menu, panel } from '/review.js';
@@ -9,7 +9,7 @@ const WEEK = 7 * 864e5;
 
 /* ---------- sidebar ---------- */
 const LINK = /^(?:https?:\/\/)?github\.com\/adcellerant\/([\w.-]+)\/pull\/(\d+)/i;
-const row = (p) => { const on = S.view !== 'board' && p.id === S.pr; return `<button class="row ${on ? 'on' : ''}" data-pr="${p.id}" ${on ? 'aria-current="page"' : ''}><b>${esc(p.title)}</b><span class="tag ${p.state}">${cap(p.state)}</span><small>${esc(p.repo)} ${p.n}${p.mine || p.bot ? '' : ` · ${esc(p.author)}`}</small></button>`; };
+const row = (p) => { const on = S.view !== 'board' && p.id === S.pr; return `<button class="row ${on ? 'on' : ''}" data-pr="${p.id}" ${on ? 'aria-current="page"' : ''}><b>${esc(p.title)}</b><span class="tag ${p.state}">${cap(p.state)}</span><small>${esc(p.repo)} ${p.n}${p.mine || p.bot ? '' : ` · ${esc(p.author)}`}</small>${status(p)}</button>`; };
 let found = null;
 function lists() {
   const q = $('#q').value.trim().toLowerCase(), hit = (p) => !q || `${p.title} ${p.id} ${p.repo} ${p.n} ${p.ticket ?? ''} ${p.author}`.toLowerCase().includes(q);
@@ -111,7 +111,7 @@ function frame() {
   const p = prById(S.pr), b = S.view === 'board', d = S.data.get(S.pr), burger = '<button id="burger" aria-label="Show pull requests">☰</button>';
   document.title = b || !p ? 'Docent' : `${p.title} · Docent`;
   $('#head').innerHTML = b || !p ? `${burger}<div class="t"><h1>Board</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>${PAST}` :
-    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
+    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
      ${p.mine ? '' : PAST}${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
   $('#burger').onclick = () => side(true);
   // The list starts loading when the pointer arrives, so it is ready at the click.
@@ -166,7 +166,7 @@ $('#view').addEventListener('scroll', () => {
 /* ---------- board ---------- */
 function board(v) {
   const now = Date.now(), live = S.prs.filter((p) => ['review', 'mine'].includes(p.group) && !p.bot);
-  const card = (p) => `<article class="card" data-pr="${p.id}"><button class="name">${esc(p.title)}</button><div><span>${esc(p.repo)} ${p.n}</span>${p.group === 'review' ? `<span class="you">Review for ${esc(p.author)}</span>` : p.group === 'reviewed' ? '<span class="tag draft">You reviewed</span>' : `<span class="tag ${p.state}">${cap(p.state)}</span>`}</div>${fixBox(p)}</article>`;
+  const card = (p) => `<article class="card" data-pr="${p.id}"><button class="name">${esc(p.title)}</button><div><span>${esc(p.repo)} ${p.n}</span><span class="end">${p.group === 'review' ? `<span class="you">Review for ${esc(p.author)}</span>` : p.group === 'reviewed' ? '<span class="tag draft">You reviewed</span>' : `<span class="tag ${p.state}">${cap(p.state)}</span>`}${status(p)}</span></div>${fixBox(p)}</article>`;
   const col = (name, ps, none) => `<section><h2>${name}<span>${ps.length}</span></h2>${ps.map(card).join('') || `<p style="color:var(--mute);padding:8px 4px">${none}</p>`}</section>`;
   const done = S.prs.filter((p) => p.group === 'reviewed' || (p.state === 'merged' && p.group === 'archive' && now - Date.parse(p.merged) < WEEK)).sort((a, b) => (b.merged ?? b.updated).localeCompare(a.merged ?? a.updated));
   const first = (a, b) => Number(b.group === 'review') - Number(a.group === 'review');
@@ -177,7 +177,7 @@ function board(v) {
 
 /* ---------- live updates ---------- */
 const es = new EventSource('/api/events'), on = (t, f) => es.addEventListener(t, (e) => f(JSON.parse(e.data)));
-on('prs', (prs) => { S.prs = prs; S.problem = null; lists(); if (S.view === 'board') { const t = $('#view').scrollTop; board($('#view')); $('#view').scrollTop = t; } else { const p = prById(S.pr), d = S.data.get(S.pr); if (p && d && d.pr.head !== p.head && S.view === 'tour') { drawn = null; path(); } } });
+on('prs', (prs) => { S.prs = prs; S.problem = null; lists(); if (S.view === 'board') { const t = $('#view').scrollTop; board($('#view')); $('#view').scrollTop = t; } else { const p = prById(S.pr), d = S.data.get(S.pr); if (p && $('#rvs')) $('#rvs').innerHTML = status(p, true); if (p && d && d.pr.head !== p.head && S.view === 'tour') { drawn = null; path(); } } });
 on('auto', fixes);
 on('notice', (t) => void ask(t));
 on('problem', (m) => { S.problem = m; lists(); });

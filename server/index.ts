@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import path from 'node:path';
 import { config } from './config.ts';
 import { drop, load, save, scan, usage } from './db.ts';
-import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs } from './github.ts';
+import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs, syncReviews } from './github.ts';
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
@@ -29,6 +29,8 @@ function sync(): Promise<void> {
       const changed = await syncPrs();
       synced = Date.now();
       if (changed || problem) { problem = null; push('prs', allPrs()); }
+      // A missing status is not worth an error message: the next round asks again.
+      if (await syncReviews().catch(() => false)) push('prs', allPrs());
       if (Date.now() - listed > 10 * 60_000) { listed = Date.now(); void reviewed(null).catch(() => {}); }
       let note = '';
       await watch(findPr, (t) => { note = t; });

@@ -5,6 +5,18 @@ export const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export const tok = (n) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`);
 export const base = (p) => p.slice(p.lastIndexOf('/') + 1);
 
+const STATUS = {
+  approved: ['Approved', '<circle cx="8" cy="8" r="6.25"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>'],
+  changes: ['Changes requested', '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.6v4M6 6.6h4M6 10.9h4"/>'],
+  waiting: ['Awaiting approval', '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.7V8l2.2 1.4"/>'],
+};
+/** The review status of a PR: an icon, or an icon with its text. */
+export function status(p, full) {
+  const s = STATUS[p.review]; if (!s) return '';
+  const icon = (label) => `<svg viewBox="0 0 16 16" ${label}>${s[1]}</svg>`;
+  return full ? `<span class="rv ${p.review}">${icon('aria-hidden="true"')}${s[0]}</span>` : `<span class="rv ${p.review}" title="${s[0]}">${icon(`role="img" aria-label="${s[0]}"`)}</span>`;
+}
+
 /** Everything the page knows. */
 export const S = { prs: [], usage: null, auto: {}, problem: null, pr: null, view: 'board', stop: 0, step: 0, open: {}, data: new Map(), making: new Set(), tourError: new Map() };
 export const prById = (id) => S.prs.find((p) => p.id === id);

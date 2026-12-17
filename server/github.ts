@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { config } from './config.ts';
 import { drop, load, save, scan } from './db.ts';
 import { inReadingOrder, parseDiff, parseRows, roleOf } from './diff.ts';
-import type { DiffFile, Group, Pr, State } from './types.ts';
+import type { DiffFile, Group, Pr, Review, State } from './types.ts';
 
 const run = promisify(execFile);
 let token: string | null = null;
@@ -28,11 +28,26 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
   return json.data;
 }
 
-export interface Node {
-  number: number; title: string; url: string; isDraft: boolean; state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefOid: string; headRefName: string; baseRefName: string;
+/** The reviews on a PR, as GitHub counts them. */
+interface Decision { reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null; latestOpinionatedReviews: { nodes: { state: string }[] } }
+export interface Node extends Partial<Decision> {
+  id: string; number: number; title: string; url: string; isDraft: boolean; state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefOid: string; headRefName: string; baseRefName: string;
   additions: number; deletions: number; changedFiles: number; updatedAt: string; mergedAt: string | null; author: { login: string; __typename: string } | null; repository: { name: string };
 }
-export const FIELDS = `fragment F on PullRequest { number title url isDraft state headRefOid headRefName baseRefName additions deletions changedFiles updatedAt mergedAt author { login __typename } repository { name } }`;
+export const FIELDS = `fragment F on PullRequest { id number title url isDraft state headRefOid headRefName baseRefName additions deletions changedFiles updatedAt mergedAt author { login __typename } repository { name } }`;
+
+const DECISION = 'reviewDecision latestOpinionatedReviews(first: 20) { nodes { state } }';
+
+/** Where a PR stands with its reviewers. */
+export function reviewOf(d: Decision, state: State): Review {
+  // GitHub gives no decision when the base branch needs no review, for example on a stacked PR. The reviews still count.
+  const said = new Set(d.latestOpinionatedReviews.nodes.map((r) => r.state));
+  const decision = d.reviewDecision ?? (said.has('CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : said.has('APPROVED') ? 'APPROVED' : 'REVIEW_REQUIRED');
+  if (decision === 'APPROVED') return 'approved';
+  if (isOver(state)) return 'none';
+  return decision === 'CHANGES_REQUESTED' ? 'changes' : 'waiting';
+}
+const isOver = (s: State): boolean => s === 'merged' || s === 'closed';
 
 /** Turns a conventional-commit title into a plain sentence and a ticket key. */
 export function cleanTitle(raw: string): { title: string; ticket: string | null } {
@@ -46,7 +61,7 @@ export const toPr = (n: Node, group: Group, me: string): Pr => {
   const state: State = n.state === 'MERGED' ? 'merged' : n.state === 'CLOSED' ? 'closed' : n.isDraft ? 'draft' : 'open';
   const author = n.author?.login ?? 'ghost';
   return {
-    id: `${n.repository.name}#${n.number}`, repo: n.repository.name, n: n.number, ...cleanTitle(n.title), state, author, mine: author === me,
+    id: `${n.repository.name}#${n.number}`, repo: n.repository.name, n: n.number, ...cleanTitle(n.title), state, author, node: n.id, review: n.latestOpinionatedReviews ? reviewOf(n as Decision, state) : null, mine: author === me,
     bot: n.author?.__typename === 'Bot', group, head: n.headRefOid, branch: n.headRefName, base: n.baseRefName, add: n.additions, del: n.deletions,
     files: n.changedFiles, updated: n.updatedAt, merged: n.mergedAt, url: n.url,
   };
@@ -71,7 +86,7 @@ export function group(r: Record<'review' | 'assigned' | 'mine' | 'reviewed' | 'm
   return [...out.values()].sort((a, b) => Number(a.state === 'draft') - Number(b.state === 'draft') || (b.merged ?? b.updated).localeCompare(a.merged ?? a.updated));
 }
 
-/** Loads every PR that belongs in the sidebar. */
+/** Loads every PR that belongs in the sidebar. Review statuses are slow to load, so syncReviews adds them later. */
 export async function syncPrs(): Promise<boolean> {
   const o = `org:${config.owner} is:pr`, week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const find = async (q: string, n: number) => (await graphql<{ search: { nodes: Node[] } }>(
@@ -80,11 +95,32 @@ export async function syncPrs(): Promise<boolean> {
     graphql<{ viewer: { login: string } }>('{ viewer { login } }', {}),
     find('is:open review-requested:@me', 100), find('is:open assignee:@me', 50), find('is:open author:@me', 100),
     find('is:merged author:@me', 50), find(`reviewed-by:@me -author:@me updated:>=${week}`, 50)]);
-  const me = who.viewer.login, prs = group({ review, assigned, mine, merged, reviewed }, me);
+  const me = who.viewer.login, before = new Map(allPrs().map((p) => [p.id, p]));
+  const prs = group({ review, assigned, mine, merged, reviewed }, me).map((p) => { const old = before.get(p.id); return old?.state === p.state ? { ...p, review: old.review ?? null } : p; });
   save('me', me);
   const changed = JSON.stringify(load('prs')) !== JSON.stringify(prs);
   if (changed) save('prs', prs);
   return changed;
+}
+
+/** Updates the review status of every PR in the lists. Returns true when one changed. */
+export async function syncReviews(): Promise<boolean> {
+  const before = new Set(allPrs().map((p) => p.id + p.review));
+  // PRs that were opened by link before Docent kept GitHub's id are loaded again once.
+  for (const p of load<Pr[]>('opened') ?? []) if (!p.node) await openPr(p.repo, p.n).catch(() => {});
+  // The status of a finished PR no longer changes, so it is loaded once.
+  const due = allPrs().filter((p) => p.node && !(isOver(p.state) && p.review)), got = new Map<string, Decision>();
+  // GitHub answers many small requests much faster than one large one.
+  const parts = Array.from({ length: Math.ceil(due.length / 10) }, (_, i) => due.slice(i * 10, i * 10 + 10).map((p) => p.node));
+  await Promise.all(parts.map(async (ids) => {
+    const d = await graphql<{ nodes: ((Decision & { id: string }) | null)[] }>(`query ($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id ${DECISION} } } }`, { ids });
+    for (const n of d.nodes) if (n?.id) got.set(n.id, n);
+  }));
+  for (const key of ['prs', 'opened']) {
+    const list = load<Pr[]>(key) ?? [];
+    save(key, list.map((p) => { const d = got.get(p.node); return d ? { ...p, review: reviewOf(d, p.state) } : p; }));
+  }
+  return allPrs().some((p) => !before.has(p.id + p.review));
 }
 
 /** Sidebar PRs plus the ones opened by link. */
@@ -99,7 +135,7 @@ export async function openPr(repo: string, n: number): Promise<Pr> {
   const known = findPr(`${repo}#${n}`);
   if (known && known.group !== 'opened') return known;
   const d = await graphql<{ repository: { pullRequest: Node | null } | null }>(
-    `query ($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) { ...F } } } ${FIELDS}`, { o: config.owner, r: repo, n });
+    `query ($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) { ...F ${DECISION} } } } ${FIELDS}`, { o: config.owner, r: repo, n });
   const node = d.repository?.pullRequest;
   if (!node) throw new Error(`${repo} ${n} was not found in ${config.owner}.`);
   const pr = toPr(node, 'opened', load<string>('me') ?? '');
@@ -110,7 +146,7 @@ export async function openPr(repo: string, n: number): Promise<Pr> {
 /** Searches PR titles across the organization. */
 export async function searchPrs(text: string): Promise<Pr[]> {
   const q = `org:${config.owner} is:pr in:title ${text.replace(/[^\w\s.-]/g, ' ')} sort:updated-desc`;
-  const d = await graphql<{ search: { nodes: Node[] } }>(`query ($q: String!) { search(type: ISSUE, first: 15, query: $q) { nodes { ...F } } } ${FIELDS}`, { q });
+  const d = await graphql<{ search: { nodes: Node[] } }>(`query ($q: String!) { search(type: ISSUE, first: 15, query: $q) { nodes { ...F ... on PullRequest { ${DECISION} } } } } ${FIELDS}`, { q });
   return d.search.nodes.map((n) => toPr(n, 'opened', load<string>('me') ?? ''));
 }
 

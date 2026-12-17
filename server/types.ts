@@ -1,9 +1,15 @@
 export type State = 'draft' | 'open' | 'merged' | 'closed';
+/** Where a PR stands with its reviewers. "none" is a finished PR that nobody approved. */
+export type Review = 'approved' | 'changes' | 'waiting' | 'none';
 /** Where a PR sits in the sidebar. */
 export type Group = 'review' | 'mine' | 'bots' | 'reviewed' | 'archive' | 'opened';
 
 export interface Pr {
   id: string; repo: string; n: number; title: string; ticket: string | null; state: State;
+  /** GitHub's own id, for asking about many PRs at once. */
+  node: string;
+  /** Null until GitHub has answered. */
+  review: Review | null;
   author: string; mine: boolean; bot: boolean; group: Group; head: string; branch: string; base: string;
   add: number; del: number; files: number; updated: string; merged: string | null; url: string;
 }
