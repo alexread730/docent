@@ -1,3 +1,4 @@
+import { inTerminal } from './cmux.ts';
 import { config } from './config.ts';
 import { drop, load, save, scan } from './db.ts';
 import { graphql } from './github.ts';
@@ -109,6 +110,9 @@ export async function watch(find: (id: string) => Pr | null | undefined, onProbl
     if (h.merged || h.closed || !pr.mine) { drop(k); continue; }
     const { todo, next } = plan(h, s, me, Date.now());
     if (!todo) { save(k, next); continue; }
+    // A PR that is open in cmux waits. Nothing is marked as tried, so the fix starts once the workspace is closed.
+    if (await inTerminal(pr).catch(() => true)) { onProblem(`Auto-fix on ${pr.repo} ${pr.n} waits until you close its cmux workspace.`); continue; }
+    if (!load<Saved>(k)) continue; // it may have been turned off in the meantime
     // At the daily limit nothing is marked as tried, so the fix starts once there is room again.
     try { startFix({ ...pr, head: h.head }, fixMessage(pr, todo)); save(k, next); } catch (e) { onProblem(`Auto-fix on ${pr.repo} ${pr.n}: ${e instanceof Error ? e.message : e}`); }
   }

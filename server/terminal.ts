@@ -1,0 +1,62 @@
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { create, hold, nameOf, quote, say, select, terminal } from './cmux.ts';
+import { config } from './config.ts';
+import { checkout } from './copy.ts';
+import { SETTINGS } from './gate.ts';
+import { checkLimit } from './guide.ts';
+import { commandFor, isBusy, stop } from './review.ts';
+import type { Pr } from './types.ts';
+
+/** The reviews that can run in cmux. */
+const IN_CMUX = ['verify-diff', 'review-branch'];
+
+/** Adds Docent's hook to the settings of a folder. The rules that the user saved there stay. */
+export function withHook(old: string | null, dir: string, pr: string): string {
+  let kept: Record<string, unknown> = {};
+  try { const o = JSON.parse(old ?? ''); if (o && typeof o === 'object' && !Array.isArray(o)) kept = o; } catch { /* a broken file is replaced */ }
+  // Exit code 2 is the only failure that blocks a tool call, so every failure becomes 2.
+  const command = `${[process.execPath, path.join(import.meta.dirname, 'gate.ts'), dir, pr].map(quote).join(' ')} || exit 2`;
+  const hooks = [{ hooks: [{ type: 'command', command, timeout: 60 }] }];
+  return `${JSON.stringify({ ...kept, disableAllHooks: false, hooks: { PreToolUse: hooks, SessionStart: hooks } }, null, 2)}\n`;
+}
+
+/** Puts the safety check into a PR's folder, out of sight of git. It holds after cmux restarts, also when Docent is closed. */
+export async function guard(pr: Pr, dir: string): Promise<void> {
+  const tracked = (await promisify(execFile)('git', ['ls-files', '--', SETTINGS], { cwd: dir })).stdout.trim();
+  if (tracked) throw new Error(`This repository has its own ${SETTINGS}, so Docent cannot add its safety check. Use the Review menu.`);
+  const info = path.join(config.dataDir, 'repos', pr.repo, 'info'), exclude = path.join(info, 'exclude'), line = `/${SETTINGS}`;
+  const now = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+  mkdirSync(info, { recursive: true });
+  if (!now.split('\n').includes(line)) writeFileSync(exclude, `${now}${now && !now.endsWith('\n') ? '\n' : ''}${line}\n`);
+  const file = path.join(dir, SETTINGS);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, withHook(existsSync(file) ? readFileSync(file, 'utf8') : null, dir, nameOf(pr)));
+}
+
+/** Shows a PR's session in cmux, and starts a review there when one is named. Returns a message for the user. */
+export async function openInCmux(pr: Pr, skill: string | null, force: boolean): Promise<{ note: string }> {
+  if (!pr.mine || (pr.state !== 'open' && pr.state !== 'draft')) throw new Error('Reviews in cmux work only on your own open PRs.');
+  if (skill !== null && !IN_CMUX.includes(skill)) throw new Error('That review does not run in cmux.');
+  return hold(pr.id, async () => {
+    const t = await terminal(pr);
+    if (!t.ready) throw new Error(t.note);
+    if (t.id) await select(t.id);
+    if (!skill) { if (!t.id) throw new Error('This PR has no session in cmux.'); return { note: 'Switched to the session in cmux.' }; }
+    if (isBusy(pr.id)) throw new Error('A review is still running in Docent. Wait for it, or stop it first.');
+    if (t.session === 'busy') throw new Error('Claude is still working on this PR. Wait for it in the terminal.');
+    if (!t.id && t.session) throw new Error('Claude is open on this PR outside cmux. Close that session first.');
+    if (t.id && !t.session) throw new Error('Claude is not ready in this workspace. Answer its question in cmux, or close the workspace and try again.');
+    checkLimit(force);
+    if (t.id) await say(t.id, commandFor(pr, skill));
+    else {
+      stop(pr.id); // a finished review in the panel may still hold a session in this folder
+      const dir = await checkout(pr, () => {});
+      await guard(pr, dir);
+      await create(pr, `claude --permission-mode auto ${quote(commandFor(pr, skill))}`);
+    }
+    return { note: `Started ${skill} in cmux.` };
+  });
+}

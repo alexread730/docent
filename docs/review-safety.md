@@ -31,4 +31,12 @@ Docent does not show a comment for approval before it is posted. On someone else
 
 The gate recognizes changes to other people's PRs by reading the command. If a command hides what it does, for example behind a variable, only auto mode checks it.
 
+## Reviews in cmux
+
+These run only on your own PRs, with the rules for your PR in the table above. Questions show in the terminal.
+
+Docent writes the check to `.claude/settings.local.json` in its copy of the PR. It stays in place after cmux restarts, also when Docent is closed. If the check fails to run, the tool call is blocked. If the check takes longer than a minute, Claude may go on without it.
+
+Claude may not edit or delete that file. As with the rest of the gate, a command that hides what it does can get past this.
+
 If you change the gate, add the case to `test/policy.test.ts` first.

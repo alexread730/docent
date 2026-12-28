@@ -42,6 +42,22 @@ export function menu(pr, run, onStart) {
   $('.pop .o').focus();
 }
 
+/** The cmux menu: reviews that run in a terminal beside Docent. */
+export async function cmuxMenu(pr) {
+  if ($('.pop')) return close();
+  const t = await call('cmux', { id: pr.id });
+  if (S.pr !== pr.id || !$('#cmux') || $('.pop')) return; // the user moved on while cmux answered
+  const item = (skill, title, text, off) => `<button class="o" role="menuitem" data-c="${skill}" ${off ? 'disabled style="opacity:.45"' : ''}><b>${title}</b><small>${text}</small></button>`;
+  $('#over').innerHTML = `<div class="pop" role="menu" aria-label="cmux">${t.open ? item('', 'Go to session', t.session === 'busy' ? 'Claude is working.' : t.session ? 'Claude is ready for you.' : 'Claude may have a question for you.') : ''}
+    ${['verify-diff', 'review-branch'].map((s) => item(s, s, ABOUT[s][0], !t.ready || t.session === 'busy')).join('')}
+    <div class="f">${t.ready ? 'Runs in this PR’s cmux workspace. The report stays in the terminal, and its tokens are not counted here.' : esc(t.note)}</div></div>`;
+  $$('.pop [data-c]').forEach((b) => (b.onclick = () => {
+    close(); void ask('Opening cmux. The first time can take a minute.');
+    call('cmux/open', { id: pr.id, skill: b.dataset.c || null }).then((r) => ask(r.note)).catch(oops);
+  }));
+  $('.pop .o:not(:disabled)')?.focus();
+}
+
 /** The choices the user picked but did not send yet, by question. */
 const picked = new Map();
 const choices = (ds) => `<section class="decide"><h3>Needs a decision</h3>${ds.map((d, k) => `<div class="choice" role="group" aria-labelledby="q${k}" data-d="${esc(d.id)}"><b id="q${k}">${esc(d.question)}</b>${d.detail ? `<p>${esc(d.detail)}</p>` : ''}
