@@ -25,6 +25,8 @@ Docent uses your Claude plan. It removes API keys from Claude's environment, so 
 - A tour runs only when you pick "Make a tour", and once for each commit. Opening a PR uses no tokens.
 - An explanation is saved by the code it explains, so it stays free after a push that did not change that code.
 - The small total at the bottom left shows today's use. Click it to set a daily limit.
+- A review loads only the claude.ai connectors it uses: Atlassian for the ticket, and CircleCI for Auto-fix. Each of the others would add its tool list to every review and helper. Docent learns the connector names from each review, so a new connector is left out from the review after its first.
+- A review that goes on after a reply counts only its new tokens.
 
 ## Reviews in cmux
 
