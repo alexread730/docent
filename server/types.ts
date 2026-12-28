@@ -43,6 +43,8 @@ export interface Run {
 }
 /** The dot beside a PR. "running" is at work, "waiting" needs an approval, and the others have a report that nobody opened. */
 export interface Mark { state: 'running' | 'waiting' | 'done' | 'failed'; skill: string }
+/** What is open for a PR in cmux. "ready" is false when Docent cannot reach cmux, and the note says why. */
+export interface Terminal { ready: boolean; note: string; open: boolean; session: 'busy' | 'idle' | null }
 /** Auto-fix on one PR, as the checkbox shows it. 'you' means it waits for the user. */
 export interface AutoFix { state: 'watching' | 'fixing' | 'you'; note: string }
 /** A coworker's PR that the user reviewed. "report" means that Docent still has its own review of it. */

@@ -7,6 +7,8 @@ import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs, syncRevie
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
+import { needFree, terminal } from './cmux.ts';
+import { openInCmux } from './terminal.ts';
 import { reviewed, savedReviewed } from './reviewed.ts';
 import { answer, markOf, marks, onRun, recover, reply, savedRun, seen, start, stop, stopAll } from './review.ts';
 import type { Note, Pr } from './types.ts';
@@ -69,8 +71,10 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
   'POST /api/notes': (b) => { const p = need(b.id); if (Array.isArray(b.notes) && b.notes.length) save(notesKey(p), b.notes.slice(0, 200)); else drop(notesKey(p)); return true; },
   'POST /api/autofix': (b) => { setAutoFix(need(b.id), b.on === true); if (b.on) void sync(); return autoFixes(); },
   'POST /api/retro': (b) => openRetro(need(b.id)),
-  'POST /api/review': (b) => start(need(b.id), String(b.skill), !!b.deep, !!b.force),
-  'POST /api/review/reply': (b) => (reply(need(b.id), Array.isArray(b.picks) ? b.picks : String(b.text).slice(0, 8000), !!b.force), true),
+  'POST /api/cmux': (b) => terminal(need(b.id)),
+  'POST /api/cmux/open': (b) => openInCmux(need(b.id), typeof b.skill === 'string' ? b.skill : null, !!b.force),
+  'POST /api/review': async (b) => { const p = need(b.id); await needFree(p); return start(p, String(b.skill), !!b.deep, !!b.force); },
+  'POST /api/review/reply': async (b) => { const p = need(b.id); await needFree(p); reply(p, Array.isArray(b.picks) ? b.picks : String(b.text).slice(0, 8000), !!b.force); return true; },
   'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, String(b.note ?? '')), true),
   'POST /api/review/seen': (b) => (seen(String(b.id), String(b.run)), true),
   'POST /api/review/stop': (b) => (stop(String(b.id)), true),

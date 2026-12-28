@@ -1,0 +1,88 @@
+import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { claudeEnv, config } from './config.ts';
+import type { Pr, Terminal } from './types.ts';
+
+const run = promisify(execFile);
+const AWAY = 'Start Docent from a cmux tab to use this.';
+
+export const folder = (pr: Pick<Pr, 'repo' | 'n'>): string => path.join(config.dataDir, 'prs', `${pr.repo}-${pr.n}`);
+export const nameOf = (pr: Pick<Pr, 'repo' | 'n'>): string => `${pr.repo} ${pr.n}`;
+/** Quotes one word for the shell. */
+export const quote = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
+
+/** Runs one cmux command. cmux accepts it only from a program that was started in one of its tabs. */
+async function cmux(...args: string[]): Promise<string> {
+  try { return (await run('cmux', args, { env: { ...process.env, CMUX_QUIET: '1' }, timeout: 10_000 })).stdout.trim(); }
+  catch (e) {
+    const { code, stderr } = e as { code?: string; stderr?: string };
+    throw new Error(code === 'ENOENT' || /access denied|connect|socket/i.test(stderr ?? '') ? AWAY : `cmux: ${stderr?.trim() || 'no answer'}`);
+  }
+}
+
+export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null }
+/** Finds a PR's workspace by its name. A renamed one is found by its folder. */
+export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Workspace | null {
+  const name = nameOf(pr), dir = folder(pr);
+  return all.find((w) => (w.custom_title ?? w.title) === name) ?? all.find((w) => w.current_directory === dir) ?? null;
+}
+const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces')).workspaces, pr);
+
+export interface Session { cwd: string; status: string }
+/** The state of the Claude sessions in a PR's folder: busy when any of them is not idle. */
+export function sessionState(all: Session[], dir: string): Terminal['session'] {
+  const here = all.filter((s) => s.cwd === dir || s.cwd.startsWith(dir + path.sep));
+  return !here.length ? null : here.some((s) => s.status !== 'idle') ? 'busy' : 'idle';
+}
+async function sessionOf(pr: Pr): Promise<Terminal['session']> {
+  let dir = folder(pr);
+  try { dir = realpathSync(dir); } catch { return null; /* no folder, so no session in it */ }
+  return sessionState(JSON.parse((await run(config.claude, ['agents', '--json'], { env: claudeEnv(), timeout: 10_000 })).stdout), dir);
+}
+
+/** What cmux and Claude have open for a PR. */
+export async function terminal(pr: Pr): Promise<Terminal & { id: string | null }> {
+  const [w, session] = await Promise.all([workspaceOf(pr).catch((e: Error) => e), sessionOf(pr)]);
+  return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null };
+}
+
+const opening = new Set<string>();
+/** Holds a PR's folder while cmux opens it, so that a review in the panel cannot start in between. */
+export async function hold<T>(pr: string, job: () => Promise<T>): Promise<T> {
+  if (opening.has(pr)) throw new Error('This PR is already opening in cmux.');
+  opening.add(pr);
+  try { return await job(); } finally { opening.delete(pr); }
+}
+/**
+ * True while a terminal uses the PR's folder. A checkout could replace that folder and its safety check.
+ * An open workspace counts by itself, because Claude does not list a session that still waits at its trust question.
+ */
+export async function inTerminal(pr: Pr): Promise<boolean> {
+  if (opening.has(pr.id)) return true;
+  const t = await terminal(pr);
+  return t.open || t.session !== null;
+}
+/** Refuses work in the panel on a PR that is open in cmux. Docent opens only the user's own PRs there. */
+export async function needFree(pr: Pr): Promise<void> {
+  if (pr.mine && (await inTerminal(pr))) throw new Error('This PR is open in cmux. Close its workspace there first, because both use the same folder.');
+}
+
+export const select = (id: string): Promise<string> => cmux('select-workspace', '--workspace', id);
+/** Types a message into the workspace and sends it. cmux refuses when the user has a draft or an open question there. */
+export async function say(id: string, text: string): Promise<void> {
+  await cmux('send', '--workspace', id, '--', text);
+  await cmux('send-key', '--workspace', id, '--', 'enter');
+}
+/** Creates the PR's workspace, runs a command in it, and shows it. */
+export async function create(pr: Pr, command: string): Promise<void> {
+  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), '--command', command);
+  // cmux lists a new workspace a moment after it is made.
+  for (let i = 0; i < 20; i++) {
+    const w = await workspaceOf(pr);
+    if (w) return void (await select(w.id));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`cmux opened “${nameOf(pr)}”, but Docent could not switch to it.`);
+}

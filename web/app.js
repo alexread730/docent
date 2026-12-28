@@ -1,7 +1,7 @@
 import { $, $$, ask, call, cap, el, esc, oops, prById, S, status, tok } from '/lib.js';
 import { drawFindings, drawTour, layout, showFinding, showLine, showStop, stops } from '/code.js';
 import { drawFlow, step } from '/flow.js';
-import { close, dot, dots, isOpen, menu, panel } from '/review.js';
+import { close, cmuxMenu, dot, dots, isOpen, menu, panel } from '/review.js';
 import { reviews, warm } from '/reviewed.js';
 
 Object.assign(S, JSON.parse($('#boot').textContent));
@@ -108,7 +108,7 @@ function frame() {
   document.title = b || !p ? 'Docent' : `${p.title} · Docent`;
   $('#head').innerHTML = b || !p ? `${burger}<div class="t"><h1>Board</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>${PAST}` :
     `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
-     ${p.mine ? '' : PAST}${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
+     ${p.mine ? '' : PAST}${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.mine && (p.state === 'open' || p.state === 'draft') ? '<button class="btn q" id="cmux" aria-haspopup="true">cmux</button>' : ''}${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
   $('#burger').onclick = () => side(true);
   // The list starts loading when the pointer arrives, so it is ready at the click.
   if ($('#past')) { $('#past').onclick = () => void reviews(b ? null : S.pr, openPast); $('#past').onpointerenter = () => void warm().catch(() => {}); }
@@ -119,6 +119,7 @@ function frame() {
     t.disabled = false; t.textContent = 'Retro';
   };
   if ($('#rev')) $('#rev').onclick = () => { if (!d) return; menu(p, d.run, (r) => (d.run = r)); panel.see = see; };
+  if ($('#cmux')) $('#cmux').onclick = () => { if (d) void cmuxMenu(p).catch(oops); };
   lists();
 }
 let drawn = null;
@@ -196,7 +197,7 @@ addEventListener('keydown', (e) => {
   const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!n || S.view === 'board') return;
   if (S.view === 'flow') { e.preventDefault(); step(S.step + n); } else if (drawn) { e.preventDefault(); go(S.stop + n); }
 });
-document.addEventListener('mousedown', (e) => { if ($('.pop') && !e.target.closest('.pop,#rev,#use,#past')) close(); });
+document.addEventListener('mousedown', (e) => { if ($('.pop') && !e.target.closest('.pop,#rev,#cmux,#use,#past')) close(); });
 function route() {
   const m = /^\/([\w.-]+)\/(\d+)$/.exec(location.pathname);
   if (!m) { S.view = 'board'; return render(); }
