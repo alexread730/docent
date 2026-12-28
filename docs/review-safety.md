@@ -10,7 +10,10 @@ Every tool call in a review passes through `server/policy.ts` before it runs. Th
 | Force-push, amend, merge, mark ready, close | Asks first | Never |
 | Assign you to the PR | Asks first | Asks first |
 | Push to `main` | Never | Never |
-| Post comments | Asks first | Asks first |
+| Post comments on GitHub | Asks first | Asks first |
+| Create, edit, move or comment on Jira tickets | Yes | Yes |
+| Delete in Jira, or write through another connector such as Slack | Asks first | Asks first |
+| Write to HubSpot | Never | Never |
 | A GitHub command that Docent cannot read | Claude's auto mode decides | Asks first |
 | Other commands | Claude's auto mode decides | Claude's auto mode decides |
 

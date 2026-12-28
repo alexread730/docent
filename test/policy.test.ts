@@ -58,12 +58,25 @@ test('an approval says plainly what it is', () => {
   assert.equal(title('for i in 1 2; do gh alias list > x; done'), 'Run a GitHub command');
 });
 
-test('connectors may read but not write', () => {
+test('connectors may read, but a write asks', () => {
   assert.equal(decide('mcp__x__getJiraIssue', {}, mine).act, 'allow');
   assert.equal(decide('mcp__x__slack_read_thread', {}, mine).act, 'allow');
-  assert.equal(decide('mcp__x__createJiraIssue', {}, mine).act, 'ask');
+  assert.equal(decide('mcp__x__slack_send_message', {}, mine).act, 'ask');
+  assert.equal(decide('mcp__x__updateConfluenceContent', {}, mine).act, 'ask');
   assert.equal(decide('mcp__hubspot__manage_crm_objects', {}, mine).act, 'deny');
-  assert.equal(decide('mcp__x__createJiraIssue', {}, theirs).act, 'ask');
+});
+
+test('Jira changes run without asking, but deletes ask', () => {
+  for (const s of [mine, theirs]) {
+    for (const t of ['createJiraIssue', 'editJiraIssue', 'transitionJiraIssue', 'addOrEditJiraIssueComment', 'jira_create_issue']) assert.equal(decide(`mcp__x__${t}`, {}, s).act, 'allow', t);
+    assert.equal(decide('mcp__x__executeWrite', { name: 'createJiraIssueLink' }, s).act, 'allow');
+    for (const name of ['updateConfluenceContent', 'deleteJiraIssueLink', undefined]) assert.equal(decide('mcp__x__executeWrite', { name }, s).act, 'ask', name);
+    assert.equal(decide('mcp__x__executeDestructive', { name: 'manageJiraProjectVersion' }, s).act, 'ask');
+    assert.equal(decide('mcp__x__deleteJiraIssue', {}, s).act, 'ask');
+    // Only the tool's own name counts, not the name of its server.
+    assert.equal(decide('mcp__jira__send_message', {}, s).act, 'ask');
+  }
+  assert.equal(decide('mcp__hubspot__createJiraIssue', {}, mine).act, 'deny');
 });
 
 test('reviews of other people’s PRs run in auto mode', () => {

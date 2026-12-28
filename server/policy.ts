@@ -223,6 +223,9 @@ export function decide(tool: string, input: Record<string, unknown>, s: Scope): 
     const name = tool.split('__').at(-1)!.replace(/^(slack|datadog|jira|confluence)_/i, '');
     if (/^(get|list|search|read|fetch|find|discover|lookup|atlassianUserInfo|executeRead)/i.test(name) || /_read$/.test(name)) return allow;
     if (/hubspot/i.test(tool)) return deny('HubSpot is read-only.');
+    // The Atlassian connector runs its less common writes through executeWrite, which names the operation in its input.
+    const operation = tool.endsWith('__executeWrite') ? String(input.name ?? '') : tool.split('__').at(-1)!;
+    if (/jira/i.test(operation) && !/delete|remove/i.test(operation)) return allow;
     return ask(`Use ${name}`, 'This may change something outside Docent.');
   }
   return auto(`Use ${tool}`, tool.startsWith('Web') ? 'This sends a request to the internet.' : 'Docent does not know this tool.');
