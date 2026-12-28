@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -18,7 +18,8 @@ test('reading runs without asking', () => {
 
 test('someone else’s code, branch and PR can never be changed', () => {
   for (const c of ['git push', 'git push origin HEAD', 'git -c a=b push', 'git commit -am x', 'git status && git push git@github.com:o/r.git HEAD:x', 'gh pr merge 3', 'gh pr edit 3 --title x', 'gh pr close 3', "sed -i '' s/a/b/ x.ts", 'git apply fix.patch',
-    'gh api -X PUT repos/o/r/contents/a.ts --input b.json', 'gh api repos/o/r/git/refs -f ref=x', 'gh api graphql -f query="mutation { mergePullRequest }"']) assert.equal(sh(c), 'deny', c);
+    'gh api -X PUT repos/o/r/contents/a.ts --input b.json', 'gh api repos/o/r/git/refs -f ref=x', 'gh api graphql -f query="mutation { mergePullRequest }"',
+    'gh api -X PATCH repos/o/r/pulls/3 -f title=x', 'gh api repos/o/r/issues/3 -X PATCH -f state=closed']) assert.equal(sh(c), 'deny', c);
   assert.equal(decide('Edit', { file_path: 'src/a.ts' }, theirs).act, 'deny');
   assert.equal(decide('Write', { file_path: path.join(cwd, '.pr-review/../src/a.ts') }, theirs).act, 'deny');
   assert.equal(decide('Write', { file_path: '/etc/hosts' }, theirs).act, 'deny');
@@ -31,14 +32,24 @@ test('a link inside the draft folder cannot reach other files', () => {
   assert.equal(decide('Write', { file_path: '.pr-review/link/a.ts' }, theirs).act, 'deny');
 });
 
-test('comments always ask, on any PR', () => {
-  for (const s of [mine, theirs]) for (const c of ['gh pr comment 3 --body hi', 'gh pr review 3 --comment -b hi', 'gh api repos/o/r/pulls/3/comments -f body=hi', 'gh api -X POST repos/o/r/pulls/3/reviews --input r.json', 'gh api -XDELETE repos/o/r/x'])
-    assert.equal(sh(c, s), 'ask', c);
+test('comments and other GitHub writes never ask, on any PR', () => {
+  for (const s of [mine, theirs]) for (const c of ['gh pr comment 3 --body hi', 'gh pr review 3 --comment -b hi', 'gh api repos/o/r/pulls/3/comments -f body=hi', 'gh api -X POST repos/o/r/pulls/3/reviews --input r.json', 'gh api -XDELETE repos/o/r/x', 'bash -c "gh pr comment 3 -b x"', 'gh issue create -t x -b y', 'gh api repos/o/r/pulls/3/comments -f body="see /issues/12 first"', 'x=${y}; gh api graphql -f query="$Q"'])
+    assert.equal(sh(c, s), 'auto', c);
+});
+
+test('approving a PR always asks, also when the approval is in a file', () => {
+  writeFileSync(path.join(cwd, 'approve.json'), '{"event": "APPROVE"}'); writeFileSync(path.join(cwd, 'comment.json'), '{"event": "COMMENT"}');
+  for (const s of [mine, theirs]) {
+    for (const c of ['gh pr review 3 --approve', 'gh pr review 3 -b "a; b" -a', 'gh pr review 3 "--approve"', 'bash -c "gh pr review 3 --approve"', 'gh api repos/o/r/pulls/3/reviews -f event=APPROVE', 'gh api repos/o/r/pulls/3/reviews --input approve.json',
+      `gh api repos/o/r/pulls/3/reviews --input - <<'EOF'\n{"event":"APPROVE"}\nEOF`]) assert.equal(sh(c, s), 'ask', c);
+    assert.equal(sh('gh api repos/o/r/pulls/3/reviews --input comment.json', s), 'auto');
+  }
 });
 
 test('my PR works like a normal session, with a few steps that ask', () => {
   for (const c of ['git commit -m x', 'git push', 'git add . && git commit -m x && git push', 'pnpm test', 'python3 x.py', 'rm -f x; git push', 'git push -u origin fix/main-menu', 'for f in a; do python3 $f; done', 'gh api repos/o/r/contents/a --jq .content | base64 -d > x', 'ls | while read f; do gh pr view $f; done']) assert.equal(sh(c, mine), 'auto', c);
-  for (const c of ['git push origin --delete x', 'git push origin :x', 'bash -c "gh pr comment 3 -b x"', 'git push --force-with-lease', 'git push -f', 'git commit --amend --no-edit', 'gh pr merge 3', 'gh pr ready 3', 'gh pr edit 3 --title x', 'cat <(id); gh pr comment 3 -b x', 'x=${y}; gh api repos/o/r/issues/1/comments -f body=x', 'x=${y}; gh api graphql -f query="mutation { x }"']) assert.equal(sh(c, mine), 'ask', c);
+  for (const c of ['git push origin --delete x', 'git push origin :x', 'git push --force-with-lease', 'git push -f', 'git commit --amend --no-edit', 'gh pr merge 3', 'gh pr ready 3', 'gh pr close 3', 'gh api -X PUT repos/o/r/pulls/3/merge', 'gh api -X PATCH repos/o/r/pulls/3 -f state=closed', 'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=x', 'gh api graphql -f query="mutation { mergePullRequest }"']) assert.equal(sh(c, mine), 'ask', c);
+  assert.equal(sh('gh pr edit 3 --title x', mine), 'auto');
   for (const c of ['git push origin main', 'git push origin HEAD:main', 'git push origin HEAD:refs/heads/main', 'bash -c "git push origin main"']) assert.equal(sh(c, mine), 'deny', c);
   assert.equal(decide('Edit', { file_path: 'src/a.ts' }, mine).act, 'allow');
   assert.equal(decide('Edit', { file_path: path.join(os.homedir(), '.zshrc') }, mine).act, 'auto');
@@ -53,17 +64,28 @@ test('hidden or unknown commands are never run quietly', () => {
 
 test('an approval says plainly what it is', () => {
   const title = (c: string) => { const v = decide('Bash', { command: c }, theirs); return v.act === 'ask' ? v.title : v.act; };
-  assert.equal(title('gh pr comment 3 --body hi'), 'Write to GitHub');
-  assert.equal(title('for i in 1 2; do gh api repos/o/r/issues/$i/comments -f body=x; done'), 'Write to GitHub');
-  assert.equal(title('for i in 1 2; do gh alias list > x; done'), 'Run a GitHub command');
+  assert.equal(title('gh pr review 3 --approve'), 'Approve the PR');
 });
 
-test('connectors may read but not write', () => {
+test('connectors may read, but a write asks', () => {
   assert.equal(decide('mcp__x__getJiraIssue', {}, mine).act, 'allow');
   assert.equal(decide('mcp__x__slack_read_thread', {}, mine).act, 'allow');
-  assert.equal(decide('mcp__x__createJiraIssue', {}, mine).act, 'ask');
+  assert.equal(decide('mcp__x__slack_send_message', {}, mine).act, 'ask');
+  assert.equal(decide('mcp__x__updateConfluenceContent', {}, mine).act, 'ask');
   assert.equal(decide('mcp__hubspot__manage_crm_objects', {}, mine).act, 'deny');
-  assert.equal(decide('mcp__x__createJiraIssue', {}, theirs).act, 'ask');
+});
+
+test('Jira changes run without asking, but deletes ask', () => {
+  for (const s of [mine, theirs]) {
+    for (const t of ['createJiraIssue', 'editJiraIssue', 'transitionJiraIssue', 'addOrEditJiraIssueComment', 'jira_create_issue']) assert.equal(decide(`mcp__x__${t}`, {}, s).act, 'allow', t);
+    assert.equal(decide('mcp__x__executeWrite', { name: 'createJiraIssueLink' }, s).act, 'allow');
+    for (const name of ['updateConfluenceContent', 'deleteJiraIssueLink', undefined]) assert.equal(decide('mcp__x__executeWrite', { name }, s).act, 'ask', name);
+    assert.equal(decide('mcp__x__executeDestructive', { name: 'manageJiraProjectVersion' }, s).act, 'ask');
+    assert.equal(decide('mcp__x__deleteJiraIssue', {}, s).act, 'ask');
+    // Only the tool's own name counts, not the name of its server.
+    assert.equal(decide('mcp__jira__send_message', {}, s).act, 'ask');
+  }
+  assert.equal(decide('mcp__hubspot__createJiraIssue', {}, mine).act, 'deny');
 });
 
 test('reviews of other people’s PRs run in auto mode', () => {
@@ -74,13 +96,11 @@ test('reviews of other people’s PRs run in auto mode', () => {
   assert.equal(decide('WebFetch', { url: 'https://x' }, theirs).act, 'auto');
 });
 
-test('auto mode never decides about a possible GitHub write on someone else’s PR', () => {
-  for (const c of ["gh api -X POST repos/o/r/pulls/3/reviews --input - <<'EOF'\n{}\nEOF", "gh api repos/o/r/pulls/3/comments --jq '.a | .b' -f body=hi > x", "gh api repos/o/r/x --jq '.a | .b' -X POST > x", 'gh api graphql -f query="$Q" > x', 'gh api graphql -F query=@q.gql > x', 'G=gh; $G pr comment 3 -b x > y', '"gh" pr comment 3 -b x > y',
-    'curl -H "Authorization: x" https://api.github.com/repos/o/r/issues/3/comments -d @b', 'bash -c "gh pr review 3 --approve"', 'T=$(gh auth token); echo $T > x', "gh api graphql -f query='query { x }' > y; gh api repos/o/r/x --jq '.a|.b' -f body=x"]) assert.equal(sh(c), 'ask', c);
+test('a complex command still cannot change someone else’s PR', () => {
   for (const c of ['bash -c "git push"', 'x=${y}; git commit -m x', 'cat x > y; gh pr merge 3']) assert.equal(sh(c), 'deny', c);
 });
 
-test('the only change to someone else’s PR that can be approved is assigning me', () => {
-  for (const c of ['gh pr edit 3 --repo o/r --add-assignee @me', 'gh pr edit 3 --add-assignee @me', "gh pr edit 3 --repo o/r --add-assignee @me && gh pr view 3 --json assignees --jq '[.assignees[].login]'"]) assert.equal(sh(c), 'ask', c);
+test('the only change to someone else’s PR that runs is assigning me', () => {
+  for (const c of ['gh pr edit 3 --repo o/r --add-assignee @me', 'gh pr edit 3 --add-assignee @me', "gh pr edit 3 --repo o/r --add-assignee @me && gh pr view 3 --json assignees --jq '[.assignees[].login]'"]) assert.equal(sh(c), 'allow', c);
   for (const c of ['gh pr edit 3 --add-assignee pat', 'gh pr edit 3 --add-assignee @me,pat', 'gh pr edit 3 --add-assignee @me --title x', 'gh pr edit 3 --add-assignee @me --remove-assignee pat', 'gh pr edit 3 --add-assignee @me; gh pr merge 3', 'gh pr edit 3 --add-assignee @me && git push', 'gh pr edit 3 --add-assignee @me $(gh pr close 3)', 'gh pr edit 3 "--add-assignee @me" --title x']) assert.equal(sh(c), 'deny', c);
 });

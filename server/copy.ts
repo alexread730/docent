@@ -7,6 +7,8 @@ import type { Pr } from './types.ts';
 
 const run = promisify(execFile);
 const git = async (cwd: string, ...args: string[]) => (await run('git', args, { cwd, maxBuffer: 64e6, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout: 300_000 })).stdout.trim();
+/** Runs git in a shared copy. Naming the copy keeps git working when safe.bareRepository is "explicit", as it is in Claude's terminal. */
+const inCopy = (repo: string, ...args: string[]) => git(repo, `--git-dir=${repo}`, ...args);
 
 const busy = new Map<string, Promise<unknown>>();
 /** Runs one job at a time for each repository, because they share one copy. */
@@ -36,19 +38,19 @@ export function checkout(pr: Pr, say: (text: string) => void, clean = false): Pr
       const own = path.join(config.reposRoot, pr.repo), remote = `git@github.com:${config.owner}/${pr.repo}.git`;
       const url = existsSync(path.join(own, '.git')) ? await git(own, 'remote', 'get-url', 'origin').catch(() => remote) : remote;
       await git(config.dataDir, 'clone', '--bare', '--quiet', existsSync(path.join(own, '.git')) ? own : url, repo);
-      await git(repo, 'remote', 'set-url', 'origin', url);
-      await git(repo, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
-      await git(repo, 'config', 'extensions.worktreeConfig', 'true');
+      await inCopy(repo, 'remote', 'set-url', 'origin', url);
+      await inCopy(repo, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
+      await inCopy(repo, 'config', 'extensions.worktreeConfig', 'true');
       // Per-folder settings are on, so "bare" must apply to the shared copy only.
-      await git(repo, 'config', '--worktree', 'core.bare', 'true');
-      await git(repo, 'config', '--local', '--unset', 'core.bare');
-      await git(repo, 'config', 'core.hooksPath', '/dev/null');
+      await inCopy(repo, 'config', '--worktree', 'core.bare', 'true');
+      await inCopy(repo, 'config', '--local', '--unset', 'core.bare');
+      await inCopy(repo, 'config', 'core.hooksPath', '/dev/null');
       // A bare copy brings the local branches along. Docent makes its own.
-      for (const b of (await git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads')).split('\n').filter(Boolean)) await git(repo, 'update-ref', '-d', b);
+      for (const b of (await inCopy(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads')).split('\n').filter(Boolean)) await inCopy(repo, 'update-ref', '-d', b);
     }
     say('Getting the latest commits.');
-    await git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base}:refs/remotes/origin/${pr.base}`, `+refs/pull/${pr.n}/head:refs/docent/${pr.n}`);
-    const now = await git(repo, 'rev-parse', `refs/docent/${pr.n}`);
+    await inCopy(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base}:refs/remotes/origin/${pr.base}`, `+refs/pull/${pr.n}/head:refs/docent/${pr.n}`);
+    const now = await inCopy(repo, 'rev-parse', `refs/docent/${pr.n}`);
     if (existsSync(dir)) {
       if (pr.mine && (await hasWork(dir, pr))) {
         // Auto-fix pushes by itself, so it must not carry along work the user has not seen.
@@ -56,10 +58,10 @@ export function checkout(pr: Pr, say: (text: string) => void, clean = false): Pr
         say('Keeping the changes from your last run.'); return dir; }
       if ((await git(dir, 'rev-parse', 'HEAD')) === now) { await git(dir, 'reset', '--hard', '--quiet', now); return dir; }
     }
-    if (existsSync(dir)) await git(repo, 'worktree', 'remove', '--force', dir);
-    await git(repo, 'worktree', 'prune');
-    await git(repo, 'worktree', 'add', '--quiet', '-B', pr.branch, dir, now);
-    await git(repo, 'update-ref', `refs/remotes/origin/${pr.branch}`, now);
+    if (existsSync(dir)) await inCopy(repo, 'worktree', 'remove', '--force', dir);
+    await inCopy(repo, 'worktree', 'prune');
+    await inCopy(repo, 'worktree', 'add', '--quiet', '-B', pr.branch, dir, now);
+    await inCopy(repo, 'update-ref', `refs/remotes/origin/${pr.branch}`, now);
     await git(dir, 'branch', '--quiet', `--set-upstream-to=origin/${pr.branch}`);
     if (!pr.mine) await git(dir, 'config', '--worktree', 'remote.origin.pushurl', 'disabled://docent-never-pushes-here');
     return dir;

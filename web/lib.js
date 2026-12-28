@@ -18,7 +18,7 @@ export function status(p, full) {
 }
 
 /** Everything the page knows. */
-export const S = { prs: [], usage: null, auto: {}, problem: null, pr: null, view: 'board', stop: 0, step: 0, open: {}, data: new Map(), making: new Set(), tourError: new Map() };
+export const S = { prs: [], usage: null, auto: {}, marks: {}, problem: null, pr: null, view: 'board', stop: 0, step: 0, open: {}, data: new Map(), making: new Set(), tourError: new Map() };
 export const prById = (id) => S.prs.find((p) => p.id === id);
 
 const post = (path, body, signal) => fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
@@ -58,6 +58,22 @@ export function ask(text, action) {
 }
 export const oops = (e) => void ask(e.message ?? String(e));
 
+const ITEM = /^(\s*)([-*]|\d+\.) +(.*)/;
+/** Reads one list from line i. Deeper items become a list inside their parent, and a new kind of marker starts a new list. */
+function list(lines, i, inline) {
+  const kind = (m) => (/\d/.test(m[2]) ? 'ol' : 'ul'), first = ITEM.exec(lines[i]), at = first[1].length, tag = kind(first), items = [];
+  while (i < lines.length) {
+    const m = ITEM.exec(lines[i]);
+    if (m && m[1].length > at + 1) { const r = list(lines, i, inline); items.at(-1).sub += r.html; i = r.i; continue; }
+    if (m ? m[1].length < at || kind(m) !== tag : !/^\s{2,}\S/.test(lines[i])) break;
+    const now = items.at(-1);
+    if (m) items.push({ text: m[3], sub: '' }); else if (now.sub) now.sub += `<p>${inline(lines[i].trim())}</p>`; else now.text += ` ${lines[i].trim()}`;
+    i++;
+  }
+  const from = parseInt(first[2], 10);
+  return { i, html: `<${tag}${from > 1 ? ` start="${from}"` : ''}>${items.map((x) => `<li>${inline(x.text)}${x.sub}</li>`).join('')}</${tag}>` };
+}
+
 /** Small, safe Markdown: text is escaped first, so a report cannot add its own HTML. */
 export function md(src) {
   const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
@@ -69,9 +85,7 @@ export function md(src) {
     else if (/^\s*\|.*\|\s*$/.test(l)) {
       const rows = []; for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) if (!/^[\s|:-]+$/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/)); i--;
       out.push(`<table>${rows.map((r, k) => `<tr>${r.map((c) => `<t${k ? 'd' : 'h'}>${inline(c.trim())}</t${k ? 'd' : 'h'}>`).join('')}</tr>`).join('')}</table>`);
-    } else if (/^\s*([-*]|\d+\.) /.test(l)) {
-      const ol = /^\s*\d/.test(l), it = []; for (; i < lines.length && (/^\s*([-*]|\d+\.) /.test(lines[i]) || (it.length && /^\s{2,}\S/.test(lines[i]))); i++) /^\s*([-*]|\d+\.) /.test(lines[i]) ? it.push(lines[i].replace(/^\s*([-*]|\d+\.) /, '')) : (it[it.length - 1] += ' ' + lines[i].trim()); i--;
-      out.push(`<${ol ? 'ol' : 'ul'}>${it.map((x) => `<li>${inline(x)}</li>`).join('')}</${ol ? 'ol' : 'ul'}>`);
+    } else if (ITEM.test(l)) { const r = list(lines, i, inline); out.push(r.html); i = r.i - 1;
     } else if (/^\s*(---+|\*\*\*+)\s*$/.test(l) || !l.trim()) continue;
     else { const p = [l]; while (i + 1 < lines.length && lines[i + 1].trim() && !/^\s*(```|#|\||[-*] |\d+\. )/.test(lines[i + 1])) p.push(lines[++i]); out.push(`<p>${inline(p.join(' '))}</p>`); }
   }

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -146,32 +146,33 @@ export function readsOnly(w: string[]): boolean {
   return true;
 }
 
-// Signs of a GitHub write in a command that is too complex to split.
-const GH_WRITES = [
-  /\bgh\s+(pr|issue|release|repo|run|workflow|label|secret|variable|gist)\s+(comment|review|edit|create|delete|lock|unlock|reopen|rerun|cancel|run|set|enable|disable|upload|transfer|pin|update-branch)\b/,
-  /\bgh\s+api\b[\s\S]*\bmutation\b/,
-  /\bgh\s+api\b(?!\s+graphql)[^;|]*\s(-X\s*(?!GET)|--method[ =](?!GET)|-f|-F|--field|--raw-field|--input)/,
-];
 const PUSH = /\bgit\b[^;|&\n]*\bpush\b/;
+// Merges, closes and code changes that go through the API instead of a plain command.
+const API_CHANGES = [
+  /\bgh\s+api\b[^;|\n]*(\/merge\b|\/merges\b|\/update-branch)/,
+  /\bgh\s+api\b[\s\S]*\b(mergePullRequest|updatePullRequest|closePullRequest|createCommitOnBranch|updateRef|deleteRef|markPullRequestReadyForReview|convertPullRequestToDraft|enablePullRequestAutoMerge)\b/,
+];
 const CHANGES_THEIRS = [
   /\bgit\b[^;|&\n]*\b(push|commit|am|apply|merge|rebase|cherry-pick|revert|tag|update-ref)\b(?!-base)/,
   /\bgh\s+pr\s+(merge|close|edit|ready|reopen|update-branch|lock|create|checkout)\b/,
-  /\bgh\s+api\b[^;|\n]*(\/merge\b|\/merges\b|\/update-branch)/,
-  /\bgh\s+api\b[\s\S]*\b(mergePullRequest|updatePullRequest|closePullRequest|createCommitOnBranch|updateRef|deleteRef|markPullRequestReadyForReview|convertPullRequestToDraft|enablePullRequestAutoMerge)\b/,
+  ...API_CHANGES,
   /\b(sed|perl|ruby)\s+(-\w+\s+)*-\w*i/, /\bpatch\b/,
 ];
 
 // These addresses can be read too, so they count only with a write flag.
 const API_CODE = /\bgh\s+api\b[\s\S]*(\/contents\/|\/git\/(refs|commits|trees|blobs))/;
-const GH_READS = /\bgh\s+(pr\s+(view|diff|checks|list|status)|repo\s+view|run\s+(view|list)|issue\s+(view|list)|auth\s+status|search\s+\w+|release\s+(view|list)|api)(?![\w-])/g;
 const API_WRITE = /\s(-X\s*["']?(?!GET\b)|--method[ =]["']?(?!GET\b)|(-f|-F|--field|--raw-field)[ =]?["']?[\w[\]]+=|--input\b)/;
-/** True when a command that is too complex to split could write to GitHub. */
-function mayWrite(command: string): boolean {
-  if (/\bapi\.github\.com\b/.test(command) || /\bgh\b/.test(command.replace(GH_READS, ''))) return true;
-  if (!/\bgh\s+api\b/.test(command) || !API_WRITE.test(command)) return false;
-  // A GraphQL call needs fields to read too, so it passes when its query is in plain sight.
-  const reads = /\bquery=\s*["']?\s*(query\b|\{)/.test(command) && !/mutation|--input|\s-X|--method/i.test(command);
-  return !(reads && !/\bgh\s+api\b(?!\s+graphql\b)/.test(command));
+// The address of a PR itself, not of its comments or reviews.
+const API_PR = /\bgh\s+api\b[\s\S]*\brepos\/[^\/\s]+\/[^\/\s]+\/(pulls|issues)\/[^\/\s"']+["']?(\s|$)/;
+const CLOSES = /\bgh\s+api\b[\s\S]*\bstate["']?\s*[=:]\s*["']?closed/i;
+const APPROVES = [/\bgh\s+pr\s+review\b[\s\S]*\s["']?(--approve|-a)/, /\bgh\s+api\b[\s\S]*\bevent["']?\s*[=:]\s*["']?APPROVE\b/];
+
+/** Adds the text of a file that a command is about to send, so the user approves what is really posted. */
+export function withFiles(command: string, cwd: string): string {
+  const names = [...command.matchAll(/(?:--body-file|--input|--notes-file|-F)[ =]"?([^\s"'=]+)|=@"?([^\s"']+)/g)].map((m) => m[1] ?? m[2]!).filter((n) => n !== '-');
+  return command + names.map((n) => {
+    try { return `\n\n── ${n}\n${readFileSync(path.resolve(cwd, n), 'utf8').slice(0, 12_000)}`; } catch { return `\n\n── ${n} could not be read`; }
+  }).join('');
 }
 
 /** True for the command that adds the user, and nobody else, as an assignee. */
@@ -180,17 +181,18 @@ const assignsMe = (w: string[]): boolean => /^gh pr edit \d+ (--repo [\w.-]+\/[\
 /** Decides one shell command. */
 export function bash(command: string, s: Scope): Verdict {
   if (quiet(command)) return allow;
-  const parts = simple(command)?.parts;
-  // A reviewer claims a PR this way. It is the only change to someone else's PR that the user can approve.
-  if (!s.mine && parts?.some(assignsMe) && parts.every((w) => assignsMe(w) || readsOnly(w))) return ask('Assign you to this PR', 'This shows your coworkers that you are reviewing it.');
-  if (!s.mine && (CHANGES_THEIRS.some((r) => r.test(command)) || (API_CODE.test(command) && API_WRITE.test(command)))) return deny(THEIRS);
+  const split = simple(command), parts = split?.parts;
+  // A reviewer claims a PR this way. It is the only change that Docent lets through on someone else's PR.
+  if (!s.mine && parts?.some(assignsMe) && parts.every((w) => assignsMe(w) || readsOnly(w))) return split!.loose ? auto('Assign you to this PR', 'This shows your coworkers that you are reviewing it.') : allow;
+  if (!s.mine && (CHANGES_THEIRS.some((r) => r.test(command)) || ((API_CODE.test(command) || API_PR.test(command)) && API_WRITE.test(command)))) return deny(THEIRS);
   if (PUSH.test(command) && /(\s|:|refs\/heads\/)(main|master)(?![\w./-])/.test(command)) return deny('Docent never pushes to main.');
   if (/\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*\s(--force|-f\b|\+|--delete|-d\b|:|--mirror|--all|--prune)/.test(command)) return ask('Force-push or delete a branch', 'This replaces or removes commits that are already on GitHub.');
   if (/\bgit\b[^;|&\n]*\bcommit\b[^;|&\n]*--amend/.test(command)) return ask('Amend a commit', 'This rewrites the last commit.');
+  // An approval can sit in a file that the command sends, or behind quotes.
+  const sent = [withFiles(command, s.cwd), ...(parts ?? []).map((w) => w.join(' '))].join('\n');
   if (/\bgh\s+pr\s+(merge|ready|close)\b/.test(command)) return ask(`Change the PR: ${/pr\s+(\w+)/.exec(command)![1]}`, 'This changes the PR for everyone.');
-  const writes = GH_WRITES.some((r) => r.test(command)) || parts?.map((w) => (/^(do|then|else|if|while|!|time)$/.test(w[0]!) ? w.slice(1) : w)).some((w) => w[0] === 'gh' && !readsOnly(w));
-  if (writes) return ask('Write to GitHub', 'Your coworkers will see this under your name.');
-  if (!s.mine && mayWrite(command)) return ask('Run a GitHub command', 'Docent could not tell whether this only reads.');
+  if (API_CHANGES.some((r) => r.test(command)) || CLOSES.test(sent) || (API_CODE.test(command) && API_WRITE.test(command))) return ask('Change the PR or its code through the GitHub API', 'This can merge, close or rewrite the PR.');
+  if (APPROVES.some((r) => r.test(sent))) return ask('Approve the PR', 'An approval under your name can let the PR merge.');
   return auto('Run a command', 'Claude’s auto mode wants you to decide.');
 }
 
@@ -223,6 +225,9 @@ export function decide(tool: string, input: Record<string, unknown>, s: Scope): 
     const name = tool.split('__').at(-1)!.replace(/^(slack|datadog|jira|confluence)_/i, '');
     if (/^(get|list|search|read|fetch|find|discover|lookup|atlassianUserInfo|executeRead)/i.test(name) || /_read$/.test(name)) return allow;
     if (/hubspot/i.test(tool)) return deny('HubSpot is read-only.');
+    // The Atlassian connector runs its less common writes through executeWrite, which names the operation in its input.
+    const operation = tool.endsWith('__executeWrite') ? String(input.name ?? '') : tool.split('__').at(-1)!;
+    if (/jira/i.test(operation) && !/delete|remove/i.test(operation)) return allow;
     return ask(`Use ${name}`, 'This may change something outside Docent.');
   }
   return auto(`Use ${tool}`, tool.startsWith('Web') ? 'This sends a request to the internet.' : 'Docent does not know this tool.');

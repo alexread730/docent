@@ -46,6 +46,21 @@ A PR stays in Draft or In progress until it is merged, also after you review it.
 
 Cards, sidebar rows and PR pages show where a PR stands: approved, changes requested, or awaiting approval. Docent follows GitHub's decision. Where the base branch needs no review, it uses the reviews themselves. The statuses load just after the lists, and update every minute while Docent is open in a browser.
 
+## Review dot
+
+Cards and sidebar rows show a dot for Docent's own reviews and fixes. Point at it to see which one it is.
+
+- **Blinking blue**: it is in progress.
+- **Yellow**: it needs you. It finished or failed and you have not opened the report, or it waits for your approval.
+
+The dot goes away when you open the report. A review that you stop leaves no dot.
+
+## Decisions
+
+When a report leaves you something to decide, each question shows under it with its answers as buttons. The one Claude recommends is marked. With one question, a click sends the answer. With more, pick your answers and send them together. You can leave some open. You can also write your own answer in the reply box.
+
+Reports from before this feature have no buttons.
+
 ## Reviewed
 
 The Reviewed button is on the board and on other people's PRs. It lists the PRs you reviewed, newest first, with your verdict. Pick one to open it. "Docent report" means that Docent still has its own review, which opens beside the code. "Not posted" means that the review ran only in Docent. Renovate and other bot PRs are left out.
