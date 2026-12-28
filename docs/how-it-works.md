@@ -55,6 +55,16 @@ Cards and sidebar rows show a dot for Docent's own reviews and fixes. Point at i
 
 The dot goes away when you open the report. A review that you stop leaves no dot.
 
+## Findings
+
+A report ends with a list of its findings. Each one has a label: Fix for a problem to solve, Check for something to confirm, and Finding for a remark. Click one to see it beside its line in the tour.
+
+On your own open PRs, a finding in the tour also shows suggested edits as buttons. A click asks Claude to make that change, commit it, and push it to the PR branch. This uses tokens. When Claude reports that the change is pushed, the finding leaves the list. If the change does not work out, the finding stays, and the report says why.
+
+- One edit runs at a time.
+- Other people's PRs show no edits, because Docent never changes their code.
+- Reports from before this feature have no edits. Run the review again to get them.
+
 ## Decisions
 
 When a report leaves you something to decide, each question shows under it with its answers as buttons. The one Claude recommends is marked. With one question, a click sends the answer. With more, pick your answers and send them together. You can leave some open. You can also write your own answer in the reply box.

@@ -1,8 +1,7 @@
-import { $, $$, ask, base, call, el, esc, md, oops, S, tok } from '/lib.js';
+import { $, $$, ask, base, busy, call, el, esc, level, md, oops, S, tok } from '/lib.js';
 
 const ABOUT = { 'verify-diff': ['Check seven gates, then fix what fails.', 'Check seven gates. Report only.'], 'review-branch': ['Check every line against house rules.'], 'mp-code-review': ['Standards and ticket, side by side.'], 'pr-review': ['Draft comments for you to approve.'] };
 const name = (s) => (s === 'auto-fix' ? 'Auto-fix' : s);
-const busy = (r) => r && ['preparing', 'running', 'waiting'].includes(r.status);
 const MARK = { running: 'in progress', waiting: 'is waiting for your approval', done: 'finished. You have not opened the report yet', failed: 'did not finish. You have not opened the report yet' };
 /** The dot beside a PR: it blinks while a review runs, and changes color when the user should look. */
 export function dot(id) {
@@ -94,7 +93,7 @@ export function panel(pr, run, see) {
   panel.sig = sig;
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   log.innerHTML = run.items.map((m) => `<div class="msg ${m.who}">${m.who === 'claude' ? `<div class="md">${md(m.text)}</div>` : esc(m.text)}</div>`).join('') +
-    (run.findings.length ? `<div class="find-list">${run.findings.map((f, i) => `<button data-f="${i}"><span class="lv">${esc(f.title)}</span><small>${esc(base(f.path))}:${f.line}</small></button>`).join('')}</div>` : '') +
+    (run.findings.length ? `<section class="find-list"><h3>Findings<span>${run.findings.length}</span></h3>${run.findings.map((f, i) => `<button data-f="${i}">${level(f.level)}<b>${esc(f.title)}</b><small>${esc(base(f.path))}:${f.line}</small></button>`).join('')}</section>` : '') +
     (open.length ? choices(open) : '') +
     run.approvals.map((a) => `<div class="ask" data-id="${esc(a.id)}"><b>${esc(a.title)}</b><p style="margin-bottom:0">${esc(a.why)}</p><pre>${esc(a.detail)}</pre><div class="act"><button class="btn" data-y>Approve</button><button class="btn q" data-n>Decline</button></div></div>`).join('') ||
     '<div class="msg docent">The report appears here as it is written.</div>';

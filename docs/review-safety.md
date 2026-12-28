@@ -29,6 +29,8 @@ On someone else's PR, auto mode can run that PR's code on your Mac, for example 
 
 Docent does not show a comment for approval before it is posted. On someone else's PR, Claude is told to show you the text in the chat and wait for your yes. A click on an answer under Needs a decision counts as your yes to what that answer says.
 
+A click on a suggested edit counts as your yes to commit that change and push it to your PR. The buttons show only on your own open PRs, and the server refuses them on any other PR.
+
 The gate recognizes changes to other people's PRs by reading the command. If a command hides what it does, for example behind a variable, only auto mode checks it.
 
 If you change the gate, add the case to `test/policy.test.ts` first.

@@ -182,10 +182,10 @@ on('problem', (m) => { S.problem = m; lists(); });
 on('usage', (u) => { S.usage = u; use(); });
 on('run', (r) => {
   const d = S.data.get(r.pr); if (!d) return;
-  const before = JSON.stringify(d.run?.findings ?? []); d.run = r;
+  const sig = (x) => JSON.stringify([x?.findings ?? [], x?.fixing, x?.status]), before = sig(d.run); d.run = r;
   if (S.pr !== r.pr || S.view === 'board') return;
   if (isOpen(r.pr)) panel(d.pr, r, see);
-  if (S.view === 'tour' && JSON.stringify(r.findings) !== before) drawFindings();
+  if (S.view === 'tour' && sig(r) !== before) drawFindings();
 });
 
 /* ---------- keys and history ---------- */
