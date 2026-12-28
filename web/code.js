@@ -1,4 +1,4 @@
-import { $, $$, base, call, el, esc, oops, S, stream } from '/lib.js';
+import { $, $$, base, busy, call, el, esc, level, oops, S, stream } from '/lib.js';
 
 /* ---------- syntax ---------- */
 const KW = /^(abstract|and|as|assert|async|await|boolean|break|case|catch|class|const|continue|def|default|del|do|double|elif|else|enum|except|export|extends|false|False|final|finally|float|for|from|function|get|if|implements|import|in|input|instanceof|int|interface|is|lambda|let|long|new|None|not|null|of|or|override|package|pass|private|protected|public|raise|readonly|record|return|select|static|super|switch|this|throw|throws|true|True|try|type|typeof|undefined|union|var|void|while|with|yield)$/;
@@ -138,7 +138,7 @@ const lineEl = (sec, k) => $(`.l[data-k="${k}"]`, sec.e);
 function addNote(sec, n) {
   const num = (k) => k.slice(1);
   n.sec = sec;
-  n.e = el(`<article class="note"><div class="h">${n.level ? `<span class="lv ${n.level}">${{ fix: 'Fix', check: 'Check', note: 'Note' }[n.level]}</span>` : ''}<span>${n.title ? esc(n.title) : n.a === n.b ? `Line ${num(n.a)}` : `Lines ${num(n.a)}–${num(n.b)}`}</span>${n.saved ? '<button aria-label="Remove this note">×</button>' : ''}</div></article>`);
+  n.e = el(`<article class="note"><div class="h">${n.level ? level(n.level) : ''}<span>${n.title ? esc(n.title) : n.a === n.b ? `Line ${num(n.a)}` : `Lines ${num(n.a)}–${num(n.b)}`}</span>${n.saved ? '<button aria-label="Remove this note">×</button>' : ''}</div></article>`);
   notes.push(n);
   for (const x of n.qa) talk(n, x);
   n.e.onclick = () => activate(n);
@@ -189,20 +189,40 @@ function restore(s) {
   if (!sec || !reveal(sec, s.a, s.b)) return;
   followUp(addNote(sec, { a: s.a, b: s.b, qa: s.qa, saved: s }));
 }
+/** Adds the suggested edits to a finding. A click asks Claude to make the change, and the finding goes away when it is done. */
+function edits(n, x) {
+  const { pr, run } = data, on = busy(run), mine = run.fixing === x.id;
+  if (!x.edits?.length || !run.session || !pr.mine || (pr.state !== 'open' && pr.state !== 'draft')) return;
+  if (mine && on) return void n.e.append(el(`<div class="status" role="status"><span class="dot"></span>${run.status === 'waiting' ? 'Waiting for your approval. Open Review.' : 'Making this change'}</div>`));
+  const box = el(`<div class="edits" role="group" aria-label="Suggested edits">${mine ? '<p class="err">This change is not confirmed. Open Review to see why.</p>' : ''}<h4>Suggested edits</h4>
+    ${x.edits.map((e, i) => `<button data-e="${i}" ${on ? 'disabled' : ''}><b>${esc(e.label)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ''}</button>`).join('')}<small>${on ? 'You can pick one when Claude is done.' : 'A click makes the change and pushes it to this PR.'}</small></div>`);
+  const all = $$('button', box);
+  for (const b of all) b.onclick = () => {
+    all.forEach((y) => (y.disabled = true));
+    call('review/edit', { id: pr.id, finding: x.id, edit: +b.dataset.e }).catch((e) => { all.forEach((y) => (y.disabled = false)); oops(e); });
+  };
+  n.e.append(box);
+}
 /** Pins review findings beside their lines. Files that stay closed show a count. */
 export function drawFindings() {
+  const was = notes.find((n) => n.level && n.e.classList.contains('on'));
   for (const n of notes.filter((x) => x.level)) n.e.remove();
   notes = notes.filter((n) => !n.level);
   $$('.tog .pins').forEach((p) => (p.textContent = ''));
   const counts = {};
+  let now = null;
   for (const x of data?.run?.findings ?? []) {
     const f = data.files.find((y) => y.path === x.path); if (!f) continue;
     const k = keyOf(f.rows.filter((r) => r[2] && r[0] !== '@').sort((a, b) => Math.abs(a[2] - x.line) - Math.abs(b[2] - x.line))[0] ?? [0, 0, 0]);
     const sec = home(x.path, k);
     if (!sec) { counts[x.path] = (counts[x.path] ?? 0) + 1; continue; }
-    if (reveal(sec, k)) addNote(sec, { a: k, b: k, level: x.level, title: x.title, qa: x.detail ? [{ q: null, a: x.detail }] : [] });
+    if (!reveal(sec, k)) continue;
+    const n = addNote(sec, { a: k, b: k, level: x.level, title: x.title, qa: x.detail ? [{ q: null, a: x.detail }] : [] });
+    edits(n, x);
+    if (was?.title === x.title && was.sec.f.path === x.path) now = n;
   }
   for (const t of $$('.tog')) if (counts[t.dataset.file]) $('.pins', t).textContent = `${counts[t.dataset.file]} finding${counts[t.dataset.file] > 1 ? 's' : ''}`;
+  if (was) activate(now);
   layout();
 }
 /** Scrolls to a finding. */

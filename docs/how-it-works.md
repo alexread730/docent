@@ -34,7 +34,7 @@ The cmux button shows on your own open and draft PRs. It runs `verify-diff` or `
 - Each PR gets one workspace, named after the repository and the PR number.
 - The first time, Claude asks if you trust the folder. The review starts after you answer.
 - Findings stay in the terminal. Tokens used there are not in Docent's total, and Claude uses the sign-in of your own shell.
-- The terminal and the panel share one folder. While the workspace is open, the panel and Auto-fix do not work on that PR. Close the workspace to use them again.
+- The terminal and the panel share one folder. While the workspace is open, the panel, suggested edits and Auto-fix do not work on that PR. Close the workspace to use them again.
 
 ## Auto-fix
 
@@ -66,6 +66,16 @@ Cards and sidebar rows show a dot for Docent's own reviews and fixes. Point at i
 - **Yellow**: it needs you. It finished or failed and you have not opened the report, or it waits for your approval.
 
 The dot goes away when you open the report. A review that you stop leaves no dot.
+
+## Findings
+
+A report ends with a list of its findings. Each one has a label: Fix for a problem to solve, Check for something to confirm, and Finding for a remark. Click one to see it beside its line in the tour.
+
+On your own open PRs, a finding in the tour also shows suggested edits as buttons. A click asks Claude to make that change, commit it, and push it to the PR branch. This uses tokens. When Claude reports that the change is pushed, the finding leaves the list. If the change does not work out, the finding stays, and the report says why.
+
+- One edit runs at a time.
+- Other people's PRs show no edits, because Docent never changes their code.
+- Reports from before this feature have no edits. Run the review again to get them.
 
 ## Decisions
 

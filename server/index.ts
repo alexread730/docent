@@ -10,7 +10,7 @@ import { openRetro } from './retro.ts';
 import { needFree, terminal } from './cmux.ts';
 import { openInCmux } from './terminal.ts';
 import { reviewed, savedReviewed } from './reviewed.ts';
-import { answer, markOf, marks, onRun, recover, reply, savedRun, seen, start, stop, stopAll } from './review.ts';
+import { answer, applyEdit, markOf, marks, onRun, recover, reply, savedRun, seen, start, stop, stopAll } from './review.ts';
 import type { Note, Pr } from './types.ts';
 
 const WEB = path.join(import.meta.dirname, '../web');
@@ -75,6 +75,7 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
   'POST /api/cmux/open': (b) => openInCmux(need(b.id), typeof b.skill === 'string' ? b.skill : null, !!b.force),
   'POST /api/review': async (b) => { const p = need(b.id); await needFree(p); return start(p, String(b.skill), !!b.deep, !!b.force); },
   'POST /api/review/reply': async (b) => { const p = need(b.id); await needFree(p); reply(p, Array.isArray(b.picks) ? b.picks : String(b.text).slice(0, 8000), !!b.force); return true; },
+  'POST /api/review/edit': async (b) => { const p = need(b.id); await needFree(p); applyEdit(p, { finding: String(b.finding), edit: Number(b.edit) }, !!b.force); return true; },
   'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, String(b.note ?? '')), true),
   'POST /api/review/seen': (b) => (seen(String(b.id), String(b.run)), true),
   'POST /api/review/stop': (b) => (stop(String(b.id)), true),

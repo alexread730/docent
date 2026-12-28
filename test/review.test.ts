@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerDecisions, markOf, takeBlocks } from '../server/review.ts';
-import type { Run } from '../server/types.ts';
+import { answerDecisions, applyEdit, editMessage, markOf, takeBlocks } from '../server/review.ts';
+import type { Pr, Run } from '../server/types.ts';
 
 /** A saved run with only the fields that decide its dot. */
 const run = (status: Run['status'], unseen?: boolean) => ({ pr: 'r#3', skill: 'verify-diff', status, unseen }) as Run;
@@ -45,4 +45,27 @@ test('picked answers become a reply, and the other questions stay open', () => {
   assert.equal(r.text, 'Fix it now?\n→ Fix it: One commit'); assert.deepEqual(r.left, [b]);
   assert.throws(() => answerDecisions(r.left, [{ id: a!.id, option: 0 }]), /no longer open/);
   assert.throws(() => answerDecisions([b!], [{ id: b!.id, option: 9 }]), /no longer open/);
+});
+
+const found = { path: 'a.ts', line: 4, level: 'note', title: 'Name hides a function', detail: 'It returns one.', edits: [{ label: 'Rename the hook', detail: 'To useChartPicker' }, { detail: 'No label' }] };
+
+test('findings keep their usable edits, and one without edits has none', () => {
+  const [a, b] = takeBlocks(block('findings', [found, { ...found, edits: 'x' }])).findings!;
+  assert.deepEqual(a!.edits, [{ label: 'Rename the hook', detail: 'To useChartPicker' }]); assert.deepEqual(b!.edits, []);
+  assert.notEqual(a!.id, b!.id);
+});
+
+test('a picked edit names the finding, and Claude can report it as handled', () => {
+  const list = takeBlocks(block('findings', [found])).findings!, id = list[0]!.id!;
+  const m = editMessage(list, { finding: id, edit: 0 });
+  assert.equal(m.said, 'Name hides a function\n→ Rename the hook: To useChartPicker');
+  assert.match(m.text, /a\.ts, near line 4/);
+  assert.deepEqual(takeBlocks(m.text).handled, [id]);
+  assert.deepEqual(takeBlocks('I could not do it.').handled, []);
+  assert.throws(() => editMessage(list, { finding: id, edit: 1 }), /no longer open/);
+  assert.throws(() => editMessage(list, { finding: 'gone', edit: 0 }), /no longer open/);
+});
+
+test('edits never run on another person\'s PR or on a finished one', () => {
+  for (const pr of [{ mine: false, state: 'open' }, { mine: true, state: 'merged' }]) assert.throws(() => applyEdit({ id: 'none#1', ...pr } as Pr, { finding: 'x', edit: 0 }, false), /your own open PRs/);
 });

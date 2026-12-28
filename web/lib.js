@@ -5,6 +5,11 @@ export const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export const tok = (n) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`);
 export const base = (p) => p.slice(p.lastIndexOf('/') + 1);
 
+const LEVEL = { fix: 'Fix', check: 'Check', note: 'Finding' };
+/** The label of a finding. The list and the notes beside the code show the same one. */
+export const level = (l) => `<span class="lv ${l === 'note' ? 'soft' : ''}">${LEVEL[l]}</span>`;
+export const busy = (r) => !!r && ['preparing', 'running', 'waiting'].includes(r.status);
+
 const STATUS = {
   approved: ['Approved', '<circle cx="8" cy="8" r="6.25"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>'],
   changes: ['Changes requested', '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.6v4M6 6.6h4M6 10.9h4"/>'],
