@@ -9,6 +9,8 @@ Node runs the TypeScript server as it is. The page is plain JavaScript modules w
 | `server/guide.ts` | Makes tours and explains code. |
 | `server/review.ts`, `server/copy.ts` | Run the review skills in Docent's own copy of the repository. |
 | `server/policy.ts` | Decides what a review may do. See [review safety](review-safety.md). |
+| `server/terminal.ts`, `server/cmux.ts` | Open reviews of your own PRs in cmux. |
+| `server/gate.ts` | The safety check for reviews in cmux. Claude runs it as a hook. |
 | `server/autofix.ts` | Watches PRs with Auto-fix on, and starts a fix when one is due. |
 | `server/reviewed.ts` | Lists the coworkers' PRs you reviewed. |
 | `server/retro.ts` | Finds the Claude sessions behind a merged PR and opens `/retro` in the Claude app. |
@@ -23,6 +25,16 @@ Docent uses your Claude plan. It removes API keys from Claude's environment, so 
 - A tour runs only when you pick "Make a tour", and once for each commit. Opening a PR uses no tokens.
 - An explanation is saved by the code it explains, so it stays free after a push that did not change that code.
 - The small total at the bottom left shows today's use. Click it to set a daily limit.
+
+## Reviews in cmux
+
+The cmux button shows on your own open and draft PRs. It runs `verify-diff` or `review-branch` in a [cmux](https://cmux.com) terminal instead of the panel.
+
+- Start Docent from a cmux tab: run `pnpm start` there. cmux takes commands only from programs that it started. Quitting cmux also stops Docent and Auto-fix.
+- Each PR gets one workspace, named after the repository and the PR number.
+- The first time, Claude asks if you trust the folder. The review starts after you answer.
+- Findings stay in the terminal. Tokens used there are not in Docent's total, and Claude uses the sign-in of your own shell.
+- The terminal and the panel share one folder. While the workspace is open, the panel, suggested edits and Auto-fix do not work on that PR. Close the workspace to use them again.
 
 ## Auto-fix
 

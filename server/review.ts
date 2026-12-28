@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { query, type HookInput, type HookJSONOutput, type ModelUsage, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { claudeEnv, config } from './config.ts';
+import { needFree } from './cmux.ts';
 import { checkout } from './copy.ts';
 import { load, recordTypical, save, scan } from './db.ts';
 import { checkLimit, track } from './guide.ts';
@@ -141,6 +142,9 @@ const ARGS: Record<string, (pr: Pr, deep: boolean) => string> = {
   'pr-review': (pr, deep) => pr.url + (deep ? '' : ' --no-code-review'),
 };
 
+/** The message that starts a review, as the user would type it. */
+export const commandFor = (pr: Pr, skill: string, deep = false): string => `/${skill} ${ARGS[skill]!(pr, deep)}`;
+
 export const isBusy = (pr: string): boolean => ['preparing', 'running', 'waiting'].includes(live.get(pr)?.run.status ?? '');
 
 /** Starts an auto-fix. The last review stays above it, because the user may not have read it yet. */
@@ -153,7 +157,7 @@ export function startFix(pr: Pr, text: string): Run {
 /** Starts a review. Only one runs at a time for each PR. */
 export function start(pr: Pr, skill: string, deep: boolean, force: boolean): Run {
   if (!ARGS[skill]) throw new Error('That review does not exist.');
-  return launch(pr, skill, `/${skill} ${ARGS[skill]!(pr, deep)}`, deep, force, {});
+  return launch(pr, skill, commandFor(pr, skill, deep), deep, force, {});
 }
 
 function launch(pr: Pr, skill: string, text: string, deep: boolean, force: boolean, keep: Partial<Run>): Run {
@@ -173,6 +177,7 @@ async function begin(run: Run, pr: Pr, text: string): Promise<void> {
   const l = { run, pr, cwd: '', inbox, answers: new Map(), helpers: 0, unpaid: new Map() } as unknown as Live;
   live.set(pr.id, l);
   try {
+    await needFree(pr);
     l.cwd = await checkout(pr, (t) => { run.activity = t; publish(run); }, run.skill === FIX && !run.session);
     if (live.get(pr.id) !== l) return;
     l.query = query({
