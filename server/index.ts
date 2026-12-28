@@ -70,7 +70,7 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
   'POST /api/autofix': (b) => { setAutoFix(need(b.id), b.on === true); if (b.on) void sync(); return autoFixes(); },
   'POST /api/retro': (b) => openRetro(need(b.id)),
   'POST /api/review': (b) => start(need(b.id), String(b.skill), !!b.deep, !!b.force),
-  'POST /api/review/reply': (b) => (reply(need(b.id), String(b.text).slice(0, 8000), !!b.force), true),
+  'POST /api/review/reply': (b) => (reply(need(b.id), Array.isArray(b.picks) ? b.picks : String(b.text).slice(0, 8000), !!b.force), true),
   'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, String(b.note ?? '')), true),
   'POST /api/review/seen': (b) => (seen(String(b.id), String(b.run)), true),
   'POST /api/review/stop': (b) => (stop(String(b.id)), true),

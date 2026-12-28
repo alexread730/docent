@@ -42,6 +42,32 @@ export function menu(pr, run, onStart) {
   $('.pop .o').focus();
 }
 
+/** The choices the user picked but did not send yet, by question. */
+const picked = new Map();
+const choices = (ds) => `<section class="decide"><h3>Needs a decision</h3>${ds.map((d, k) => `<div class="choice" role="group" aria-labelledby="q${k}" data-d="${esc(d.id)}"><b id="q${k}">${esc(d.question)}</b>${d.detail ? `<p>${esc(d.detail)}</p>` : ''}
+  ${d.options.map((o, i) => `<button data-o="${i}" ${ds.length > 1 ? `aria-pressed="${picked.get(d.id) === i}"` : ''}><span>${esc(o.label)}${o.recommended ? '<em>Recommended</em>' : ''}</span>${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</button>`).join('')}</div>`).join('')}
+  ${ds.length > 1 ? '<button class="btn" data-send></button>' : ''}<p class="else">Or write your own answer below.</p></section>`;
+/** Makes the choices work. One question is answered by the click itself; several are sent together, so Claude starts once. */
+function decide(log, id, ds) {
+  const box = $('.decide', log); if (!box) return;
+  const go = $('[data-send]', box);
+  const send = (picks) => {
+    $$('button', box).forEach((b) => (b.disabled = true));
+    call('review/reply', { id, picks }).then(() => picks.forEach((p) => picked.delete(p.id))).catch((e) => { $$('button', box).forEach((b) => (b.disabled = false)); count(); oops(e); });
+  };
+  const chosen = () => ds.filter((d) => picked.has(d.id)).map((d) => ({ id: d.id, option: picked.get(d.id) }));
+  const count = () => { if (!go) return; const n = chosen().length; go.disabled = !n; go.textContent = n ? `Send ${n} of ${ds.length} answers` : 'Pick your answers'; };
+  $$('[data-o]', box).forEach((b) => (b.onclick = () => {
+    const card = b.closest('.choice'), d = card.dataset.d, option = +b.dataset.o;
+    if (!go) return send([{ id: d, option }]);
+    if (picked.get(d) === option) picked.delete(d); else picked.set(d, option);
+    $$('[data-o]', card).forEach((x) => x.setAttribute('aria-pressed', String(picked.get(d) === +x.dataset.o)));
+    count();
+  }));
+  if (go) go.onclick = () => send(chosen());
+  count();
+}
+
 let shown = null;
 export const isOpen = (id) => !!$('#run') && shown?.pr.id === id;
 /** Draws the review panel, and keeps the reply box and scroll position on updates. */
@@ -62,16 +88,21 @@ export function panel(pr, run, see) {
   st.lastElementChild.textContent = run.status === 'waiting' ? 'Waiting for you' : on ? run.activity : `${{ done: 'Finished', stopped: 'Stopped', failed: 'Did not finish' }[run.status]}${run.ended ? ` in ${mins} min` : ''}${run.tokens ? `, ${tok(run.tokens)} tokens` : ''}`;
   if ($('#halt')) $('#halt').onclick = () => call('review/stop', { id: pr.id }).catch(oops);
   $('#run .reply').hidden = on || !run.session;
-  const log = $('#run .log'), sig = JSON.stringify([run.items.length, run.findings, run.approvals.map((a) => a.id)]);
+  const open = on || !run.session ? [] : run.decisions ?? [];
+  const log = $('#run .log'), sig = JSON.stringify([run.items.length, run.findings, open.map((d) => d.id), run.approvals.map((a) => a.id)]);
   if (sig === panel.sig) return;
   panel.sig = sig;
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   log.innerHTML = run.items.map((m) => `<div class="msg ${m.who}">${m.who === 'claude' ? `<div class="md">${md(m.text)}</div>` : esc(m.text)}</div>`).join('') +
     (run.findings.length ? `<div class="find-list">${run.findings.map((f, i) => `<button data-f="${i}"><span class="lv">${esc(f.title)}</span><small>${esc(base(f.path))}:${f.line}</small></button>`).join('')}</div>` : '') +
+    (open.length ? choices(open) : '') +
     run.approvals.map((a) => `<div class="ask" data-id="${esc(a.id)}"><b>${esc(a.title)}</b><p style="margin-bottom:0">${esc(a.why)}</p><pre>${esc(a.detail)}</pre><div class="act"><button class="btn" data-y>Approve</button><button class="btn q" data-n>Decline</button></div></div>`).join('') ||
     '<div class="msg docent">The report appears here as it is written.</div>';
   $$('[data-f]', log).forEach((b) => (b.onclick = () => panel.see?.(run.findings[+b.dataset.f])));
+  decide(log, pr.id, open);
   $$('.ask', log).forEach((c) => { const say = (yes) => { $$('button', c).forEach((b) => (b.disabled = true)); call('review/answer', { id: pr.id, approval: c.dataset.id, yes }).catch(oops); };
     $('[data-y]', c).onclick = () => say(true); $('[data-n]', c).onclick = () => say(false); });
   if (fresh || end || run.approvals.length) log.scrollTop = log.scrollHeight;
+  // Long choices start at the first question, not at the last button.
+  const top = $('.decide', log)?.getBoundingClientRect().top - log.getBoundingClientRect().top - 14; if (top < 0) log.scrollTop += top;
 }

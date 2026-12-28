@@ -55,6 +55,12 @@ Cards and sidebar rows show a dot for Docent's own reviews and fixes. Point at i
 
 The dot goes away when you open the report. A review that you stop leaves no dot.
 
+## Decisions
+
+When a report leaves you something to decide, each question shows under it with its answers as buttons. The one Claude recommends is marked. With one question, a click sends the answer. With more, pick your answers and send them together. You can leave some open. You can also write your own answer in the reply box.
+
+Reports from before this feature have no buttons.
+
 ## Reviewed
 
 The Reviewed button is on the board and on other people's PRs. It lists the PRs you reviewed, newest first, with your verdict. Pick one to open it. "Docent report" means that Docent still has its own review, which opens beside the code. "Not posted" means that the review ran only in Docent. Renovate and other bot PRs are left out.

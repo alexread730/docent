@@ -29,10 +29,14 @@ export interface Tour { summary: string; stops: Stop[]; flow: { title: string; i
 export interface Note { id: string; path: string; a: string; b: string; text: string; qa: { q: string | null; a: string }[] }
 
 export interface Finding { path: string; line: number; level: 'fix' | 'check' | 'note'; title: string; detail: string }
+/** A question that a report leaves to the user, with the answers to pick from. */
+export interface Decision { id: string; question: string; detail: string; options: { label: string; detail: string; recommended: boolean }[] }
 export interface Approval { id: string; title: string; detail: string; why: string }
 export interface Run {
   id: string; pr: string; head: string; skill: string; deep: boolean; status: 'preparing' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
   activity: string; items: { who: 'claude' | 'you' | 'docent'; text: string }[]; findings: Finding[]; approvals: Approval[];
+  /** Missing on runs saved before Docent had choices. */
+  decisions?: Decision[];
   started: number; ended: number | null; tokens: number; session: string | null;
   /** True from the end of a run until the user opens its report. */
   unseen?: boolean;

@@ -27,7 +27,7 @@ Commands follow the same auto mode and saved rules as a normal Claude session, o
 
 On someone else's PR, auto mode can run that PR's code on your Mac, for example its tests. It can also change files in Docent's copy through the shell. Those changes cannot reach the PR.
 
-Docent does not show a comment for approval before it is posted. On someone else's PR, Claude is told to show you the text in the chat and wait for your yes.
+Docent does not show a comment for approval before it is posted. On someone else's PR, Claude is told to show you the text in the chat and wait for your yes. A click on an answer under Needs a decision counts as your yes to what that answer says.
 
 The gate recognizes changes to other people's PRs by reading the command. If a command hides what it does, for example behind a variable, only auto mode checks it.
 
