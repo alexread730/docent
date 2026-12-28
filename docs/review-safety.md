@@ -8,13 +8,14 @@ Every tool call in a review passes through `server/policy.ts` before it runs. Th
 | Edit files | Yes | Only drafts in `.pr-review/` |
 | Commit, push to the PR branch | Yes | Never |
 | Force-push, amend, merge, mark ready, close | Asks first | Never |
-| Assign you to the PR | Asks first | Asks first |
+| Approve the PR | Asks first | Asks first |
+| Change code through the GitHub API | Asks first | Never |
+| Assign you to the PR | Claude's auto mode decides | Yes |
 | Push to `main` | Never | Never |
-| Post comments on GitHub | Asks first | Asks first |
+| Comments and other GitHub commands | Claude's auto mode decides | Claude's auto mode decides |
 | Create, edit, move or comment on Jira tickets | Yes | Yes |
 | Delete in Jira, or write through another connector such as Slack | Asks first | Asks first |
 | Write to HubSpot | Never | Never |
-| A GitHub command that Docent cannot read | Claude's auto mode decides | Asks first |
 | Other commands | Claude's auto mode decides | Claude's auto mode decides |
 
 Two more layers protect other people's PRs:
@@ -25,5 +26,9 @@ Two more layers protect other people's PRs:
 Commands follow the same auto mode and saved rules as a normal Claude session, on every PR. The gate runs first, so a saved rule cannot skip a block or a question.
 
 On someone else's PR, auto mode can run that PR's code on your Mac, for example its tests. It can also change files in Docent's copy through the shell. Those changes cannot reach the PR.
+
+Docent does not show a comment for approval before it is posted. On someone else's PR, Claude is told to show you the text in the chat and wait for your yes.
+
+The gate recognizes changes to other people's PRs by reading the command. If a command hides what it does, for example behind a variable, only auto mode checks it.
 
 If you change the gate, add the case to `test/policy.test.ts` first.
