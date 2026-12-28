@@ -34,7 +34,11 @@ export interface Run {
   id: string; pr: string; head: string; skill: string; deep: boolean; status: 'preparing' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed';
   activity: string; items: { who: 'claude' | 'you' | 'docent'; text: string }[]; findings: Finding[]; approvals: Approval[];
   started: number; ended: number | null; tokens: number; session: string | null;
+  /** True from the end of a run until the user opens its report. */
+  unseen?: boolean;
 }
+/** The dot beside a PR. "running" is at work, "waiting" needs an approval, and the others have a report that nobody opened. */
+export interface Mark { state: 'running' | 'waiting' | 'done' | 'failed'; skill: string }
 /** Auto-fix on one PR, as the checkbox shows it. 'you' means it waits for the user. */
 export interface AutoFix { state: 'watching' | 'fixing' | 'you'; note: string }
 /** A coworker's PR that the user reviewed. "report" means that Docent still has its own review of it. */

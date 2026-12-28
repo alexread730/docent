@@ -8,7 +8,7 @@ import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
 import { reviewed, savedReviewed } from './reviewed.ts';
-import { answer, onRun, recover, reply, savedRun, start, stop, stopAll } from './review.ts';
+import { answer, markOf, marks, onRun, recover, reply, savedRun, seen, start, stop, stopAll } from './review.ts';
 import type { Note, Pr } from './types.ts';
 
 const WEB = path.join(import.meta.dirname, '../web');
@@ -18,7 +18,7 @@ const HOSTS = new Set([`localhost:${config.port}`, `127.0.0.1:${config.port}`]);
 /* live updates */
 const clients = new Set<ServerResponse>();
 const push = (type: string, data: unknown) => { for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); };
-onRun((run) => { push('run', run); if (run.skill === 'auto-fix') push('auto', autoFixes()); if (run.status !== 'running') push('usage', usage()); });
+onRun((run) => { push('run', run); push('mark', { pr: run.pr, mark: markOf(run) }); if (run.skill === 'auto-fix') push('auto', autoFixes()); if (run.status !== 'running') push('usage', usage()); });
 
 let notice = '', listed = 0;
 let syncing: Promise<void> | null = null, problem: string | null = null, synced = 0;
@@ -72,6 +72,7 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
   'POST /api/review': (b) => start(need(b.id), String(b.skill), !!b.deep, !!b.force),
   'POST /api/review/reply': (b) => (reply(need(b.id), String(b.text).slice(0, 8000), !!b.force), true),
   'POST /api/review/answer': (b) => (answer(String(b.id), String(b.approval), b.yes === true, String(b.note ?? '')), true),
+  'POST /api/review/seen': (b) => (seen(String(b.id), String(b.run)), true),
   'POST /api/review/stop': (b) => (stop(String(b.id)), true),
   'POST /api/limit': (b) => { const n = Number(b.limit); if (n > 0) save('limit', Math.round(n)); else drop('limit'); push('usage', usage()); return usage(); },
   'POST /api/sync': async () => { await sync(); return true; },
@@ -85,7 +86,7 @@ async function body(req: IncomingMessage): Promise<Body> {
 
 /** The page carries its first data, so the sidebar paints with the first frame. */
 function page(): string {
-  const boot = JSON.stringify({ prs: allPrs(), usage: usage(), auto: autoFixes(), problem, synced }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ prs: allPrs(), usage: usage(), auto: autoFixes(), marks: marks(), problem, synced }).replace(/</g, '\\u003c');
   return readFileSync(path.join(WEB, 'index.html'), 'utf8').replace('/*BOOT*/', () => boot);
 }
 
@@ -103,7 +104,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/api/events') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }).write('retry: 1500\n\n');
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }).write(`retry: 1500\n\nevent: marks\ndata: ${JSON.stringify(marks())}\n\n`); // a page that reconnects has missed changes
       clients.add(res); req.on('close', () => clients.delete(res));
       if (Date.now() - synced > 20_000) void sync();
       return;

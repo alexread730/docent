@@ -7,7 +7,7 @@ import { checkout } from './copy.ts';
 import { load, recordTypical, save, scan } from './db.ts';
 import { checkLimit, track } from './guide.ts';
 import { decide } from './policy.ts';
-import type { Approval, Finding, Pr, Run } from './types.ts';
+import type { Approval, Finding, Mark, Pr, Run } from './types.ts';
 
 export const SKILLS = ['verify-diff', 'review-branch', 'mp-code-review', 'pr-review'] as const;
 
@@ -43,6 +43,27 @@ function publish(run: Run): void {
   timers.set(run.pr, setTimeout(() => { timers.delete(run.pr); const r = live.get(run.pr)?.run ?? run; save(key(r.pr), r); tell(r); }, 140));
 }
 export const savedRun = (pr: string): Run | null => live.get(pr)?.run ?? load<Run>(key(pr));
+
+/** The dot for a run, or null when nothing needs a look. */
+export function markOf(run: Run): Mark | null {
+  const { status, skill } = run;
+  if (status === 'waiting') return { state: 'waiting', skill };
+  if (status === 'preparing' || status === 'running') return { state: 'running', skill };
+  return run.unseen ? { state: status === 'done' ? 'done' : 'failed', skill } : null;
+}
+
+/** The dots of all PRs that have one. */
+export function marks(): Record<string, Mark> {
+  return Object.fromEntries(scan<Run>('run:').flatMap(({ value }) => { const run = live.get(value.pr)?.run ?? value, m = markOf(run); return m ? [[run.pr, m]] : []; }));
+}
+
+/** Clears the dot after the user opened the report. A newer run keeps its own dot. */
+export function seen(pr: string, id: string): void {
+  const run = savedRun(pr);
+  if (run?.id !== id || !run.unseen) return;
+  run.unseen = false;
+  publish(run);
+}
 
 /** Marks runs that were cut off when Docent last closed. */
 export function recover(): void {
@@ -217,7 +238,7 @@ function handle(l: Live, m: SDKMessage): void {
   } else if (m.type === 'assistant' && !m.parent_tool_use_id) {
     l.ended = false;
     // Claude started again by itself, for example when a helper reported back.
-    if (run.status === 'done') { clearTimeout(l.idle); Object.assign(run, { status: 'running', ended: null }); }
+    if (run.status === 'done') { clearTimeout(l.idle); Object.assign(run, { status: 'running', ended: null, unseen: false }); }
   } else if (l.ended && !l.helpers && run.status === 'running') {
     // The last helper is done. Claude normally goes on at once; if it does not, the review is over.
     l.settle = setTimeout(() => { if (l.ended && run.status === 'running') finish(l, 'done'); }, 20_000);
@@ -227,7 +248,7 @@ function handle(l: Live, m: SDKMessage): void {
 
 function finish(l: Live, status: Run['status']): void {
   if (status === 'done' && !l.run.deep && !l.run.items.some((i) => i.who === 'you')) recordTypical(l.run.skill, l.run.tokens);
-  Object.assign(l.run, { status, activity: '', ended: Date.now(), approvals: [] });
+  Object.assign(l.run, { status, activity: '', ended: Date.now(), approvals: [], unseen: true });
   publish(l.run);
   // The session stays open for replies, then closes to free memory. A later reply resumes it.
   clearTimeout(l.idle);
@@ -240,7 +261,7 @@ export function reply(pr: Pr, text: string, force: boolean): void {
   if (!run) throw new Error('There is no review to reply to.');
   checkLimit(force);
   run.items.push({ who: 'you', text });
-  Object.assign(run, { status: 'running', activity: 'Thinking', ended: null });
+  Object.assign(run, { status: 'running', activity: 'Thinking', ended: null, unseen: false });
   if (l) l.ended = false;
   if (l?.query) { clearTimeout(l.idle); l.inbox.push(text); } else void begin(run, pr, text);
   publish(run);

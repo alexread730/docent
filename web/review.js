@@ -3,6 +3,30 @@ import { $, $$, ask, base, call, el, esc, md, oops, S, tok } from '/lib.js';
 const ABOUT = { 'verify-diff': ['Check seven gates, then fix what fails.', 'Check seven gates. Report only.'], 'review-branch': ['Check every line against house rules.'], 'mp-code-review': ['Standards and ticket, side by side.'], 'pr-review': ['Draft comments for you to approve.'] };
 const name = (s) => (s === 'auto-fix' ? 'Auto-fix' : s);
 const busy = (r) => r && ['preparing', 'running', 'waiting'].includes(r.status);
+const MARK = { running: 'in progress', waiting: 'is waiting for your approval', done: 'finished. You have not opened the report yet', failed: 'did not finish. You have not opened the report yet' };
+/** The dot beside a PR: it blinks while a review runs, and changes color when the user should look. */
+export function dot(id) {
+  const m = S.marks[id], text = m && esc(`${name(m.skill)} ${MARK[m.state]}`);
+  return m ? `<span class="mk ${m.state === 'running' ? 'running' : 'needs'}" data-mark="${esc(id)}" role="img" aria-label="${text}" title="${text}"></span>` : `<span class="mk" data-mark="${esc(id)}" hidden></span>`;
+}
+/** Updates the dots of one PR, or of all PRs, in place. An unchanged dot stays, so its blinking and tooltip do not restart. */
+export function dots(id) {
+  for (const old of $$('[data-mark]')) {
+    if (id && old.dataset.mark !== id) continue;
+    const now = el(dot(old.dataset.mark));
+    if (!old.isEqualNode(now)) old.replaceWith(now);
+  }
+}
+
+/** Tells the server that the user has the report on screen. A page in the background does not count. */
+function look() {
+  const run = shown?.run;
+  if (!run?.unseen || !$('#run') || document.hidden) return;
+  run.unseen = false;
+  call('review/seen', { id: run.pr, run: run.id }).catch(() => { run.unseen = true; });
+}
+document.addEventListener('visibilitychange', look);
+
 export const close = () => { $('#over').innerHTML = ''; };
 
 /** The Review menu. The best fit for this PR comes first. */
@@ -32,6 +56,7 @@ export function panel(pr, run, see) {
     box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
     panel.n = -1; panel.sig = '';
   }
+  look();
   const st = $('#run .status'), on = busy(run), mins = Math.max(1, Math.round((run.ended - run.started) / 60000));
   st.innerHTML = `${on && run.status !== 'waiting' ? '<span class="dot"></span>' : ''}${on ? '<button class="link" id="halt">Stop</button>' : ''}<span></span>`;
   st.lastElementChild.textContent = run.status === 'waiting' ? 'Waiting for you' : on ? run.activity : `${{ done: 'Finished', stopped: 'Stopped', failed: 'Did not finish' }[run.status]}${run.ended ? ` in ${mins} min` : ''}${run.tokens ? `, ${tok(run.tokens)} tokens` : ''}`;
