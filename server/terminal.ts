@@ -13,6 +13,12 @@ import type { Pr } from './types.ts';
 /** The reviews that can run in cmux. */
 const IN_CMUX = ['verify-diff', 'review-branch'];
 
+/**
+ * The shell command that starts Claude with a message. It keeps the plain name, because cmux puts its own `claude`
+ * first in PATH to follow the session. Claude's folder goes last, for shells that do not have it.
+ */
+export const launch = (claude: string, message: string): string => `PATH="$PATH":${quote(path.dirname(claude))} claude --permission-mode auto ${quote(message)}`;
+
 /** Adds Docent's hook to the settings of a folder. The rules that the user saved there stay. */
 export function withHook(old: string | null, dir: string, pr: string): string {
   let kept: Record<string, unknown> = {};
@@ -55,7 +61,7 @@ export async function openInCmux(pr: Pr, skill: string | null, force: boolean): 
       stop(pr.id); // a finished review in the panel may still hold a session in this folder
       const dir = await checkout(pr, () => {});
       await guard(pr, dir);
-      await create(pr, `claude --permission-mode auto ${quote(commandFor(pr, skill))}`);
+      await create(pr, launch(config.claude, commandFor(pr, skill)));
     }
     return { note: `Started ${skill} in cmux.` };
   });

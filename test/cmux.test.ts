@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -11,7 +11,7 @@ const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "docent-cmux it's-"
 after(() => rmSync(root, { recursive: true, force: true }));
 process.env.DOCENT_DATA_DIR = root;
 const { folder, pickWorkspace, quote, sessionState } = await import('../server/cmux.ts');
-const { guard, openInCmux, withHook } = await import('../server/terminal.ts');
+const { guard, launch, openInCmux, withHook } = await import('../server/terminal.ts');
 
 const pr = { id: 'app#3', repo: 'app', n: 3, mine: true, state: 'open' } as Pr;
 const space = (id: string, title: string, dir: string | null, custom: string | null = null): Workspace => ({ id, title, custom_title: custom, current_directory: dir });
@@ -34,6 +34,14 @@ test('only sessions in the folder of the PR count, and one at work makes it busy
 test('a quoted word reaches the shell unchanged', () => {
   const word = "it's $HOME `x` \"y\"";
   assert.equal(execFileSync('/bin/sh', ['-c', `printf %s ${quote(word)}`], { encoding: 'utf8' }), word);
+});
+
+test('Claude starts when the shell does not know its folder, and a claude that is already in PATH goes first', () => {
+  const program = (name: string) => { const dir = path.join(root, name), file = path.join(dir, 'claude'); mkdirSync(dir); writeFileSync(file, `#!/bin/sh\nprintf '%s|' ${name} "$@"\n`); chmodSync(file, 0o755); return file; };
+  const real = program('real'), first = path.dirname(program('first'));
+  const start = (PATH: string) => execFileSync('/bin/sh', ['-c', launch(real, '/verify-diff x')], { env: { PATH }, encoding: 'utf8' });
+  assert.equal(start('/usr/bin:/bin'), 'real|--permission-mode|auto|/verify-diff x|');
+  assert.equal(start(`${first}:/usr/bin:/bin`), 'first|--permission-mode|auto|/verify-diff x|');
 });
 
 test('the hook keeps saved rules and cannot be switched off by them', () => {
