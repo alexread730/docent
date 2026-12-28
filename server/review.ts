@@ -124,6 +124,16 @@ Do not send the docent-findings block. When the change is pushed, or the branch 
 If you could not make the change, leave that block out and say why.` };
 }
 
+/** The claude.ai connectors a review uses. Every other one adds its tool list to each conversation and helper. */
+const KEEP = ['Atlassian MCP'], KEEP_FIX = [...KEEP, 'CircleCI'];
+/** The tool names that turn off the claude.ai connectors a review does not use. */
+export const unused = (names: string[], keep: string[]): string[] =>
+  names.filter((n) => n.startsWith('claude.ai ') && !keep.includes(n.slice(10))).map((n) => `mcp__${n.replace(/[^a-zA-Z0-9_-]/g, '_')}`);
+/** Saves the connector names of this session for the next one. An allow list in Claude's settings also turns off the connector it names, so Docent lists the ones to leave out. */
+function learnConnectors(l: Live): void {
+  void l.query.mcpServerStatus().then((all) => save('connectors', all.map((x) => x.name).sort()), () => {});
+}
+
 const rules = (pr: Pr, fix: boolean) => `You run inside Docent, a local app that shows this review beside the pull request.
 The current folder is Docent's own copy of ${config.owner}/${pr.repo}, with PR ${pr.n} (${pr.branch}) already checked out. Do not create another worktree or clone.
 ${pr.mine ? 'This is the user\'s own PR. Follow the skill as written. Commands run in auto mode. Docent asks the user before a merge, close, mark-ready or approval of a PR, a force-push or an amend. It does not ask before comments, so post only what the user or the skill told you to post.'
@@ -188,7 +198,8 @@ async function begin(run: Run, pr: Pr, text: string): Promise<void> {
         settingSources: pr.mine ? ['user', 'project'] : ['user'],
         ...(run.session ? { resume: run.session } : {}),
         systemPrompt: { type: 'preset', preset: 'claude_code', append: rules(pr, run.skill === FIX) },
-        permissionMode: 'auto', disallowedTools: ['AskUserQuestion', 'EnterPlanMode', 'EnterWorktree', 'ScheduleWakeup', 'CronCreate', 'RemoteTrigger', 'Workflow', 'PushNotification', 'SendUserFile', 'ShareOnboardingGuide'],
+        permissionMode: 'auto', disallowedTools: ['AskUserQuestion', 'EnterPlanMode', 'EnterWorktree', 'ScheduleWakeup', 'CronCreate', 'RemoteTrigger', 'Workflow', 'PushNotification', 'SendUserFile', 'ShareOnboardingGuide',
+          ...unused(load<string[]>('connectors') ?? [], run.skill === FIX ? KEEP_FIX : KEEP)],
         canUseTool: async (tool, input) => gate(l, tool, input, false).then((g) => (g?.ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: g?.why ?? '' })),
         // This hook runs before any saved permission rule, so a rule such as "allow git push" cannot skip it.
         hooks: { PreToolUse: [{ timeout: 86_400, hooks: [(i) => hook(l, i)] }] },
@@ -245,7 +256,24 @@ function activity(tool: string, i: Record<string, unknown>): string {
   return tool.split('__').at(-1)!;
 }
 
-const counted = new WeakMap<Live, Record<string, { f: number; c: number }>>();
+/** The totals of one model that are already recorded: new tokens, and tokens read from the cache. */
+export type Counted = Record<string, { f: number; c: number }>;
+/**
+ * Takes the part of a session's running totals that is not recorded yet.
+ * The totals go on after a resume, so "seen" is saved with the run.
+ */
+export function newUsage(seen: Counted, totals: Record<string, ModelUsage>): { usage: Record<string, ModelUsage>; seen: Counted } {
+  const usage: Record<string, ModelUsage> = {}, next = { ...seen };
+  for (const [model, u] of Object.entries(totals)) {
+    const f = u.inputTokens + u.cacheCreationInputTokens + u.outputTokens, p = seen[model] ?? { f: 0, c: 0 };
+    // A session that starts its totals again reports less than before. Then all of it is new.
+    const from = f >= p.f && u.cacheReadInputTokens >= p.c ? p : { f: 0, c: 0 };
+    usage[model] = { ...u, inputTokens: f - from.f, cacheCreationInputTokens: 0, outputTokens: 0, cacheReadInputTokens: u.cacheReadInputTokens - from.c };
+    next[model] = { f, c: u.cacheReadInputTokens };
+  }
+  return { usage, seen: next };
+}
+
 function handle(l: Live, m: SDKMessage): void {
   const { run } = l;
   clearTimeout(l.settle);
@@ -260,14 +288,9 @@ function handle(l: Live, m: SDKMessage): void {
     if (t.text) run.items.push({ who: 'claude', text: t.text });
   }
   if (m.type === 'result') {
-    // The session reports running totals, so only the new part is recorded.
-    const seen = counted.get(l) ?? {}, usage: typeof m.modelUsage = {};
-    for (const [model, u] of Object.entries(m.modelUsage ?? {})) {
-      const f = u.inputTokens + u.cacheCreationInputTokens + u.outputTokens, p = seen[model] ?? { f: 0, c: 0 };
-      usage[model] = { ...u, inputTokens: f - p.f, cacheCreationInputTokens: 0, outputTokens: 0, cacheReadInputTokens: u.cacheReadInputTokens - p.c };
-      seen[model] = { f, c: u.cacheReadInputTokens };
-    }
-    counted.set(l, seen); l.unpaid.clear();
+    const { usage, seen } = newUsage(run.counted ?? {}, m.modelUsage ?? {});
+    run.counted = seen; l.unpaid.clear();
+    learnConnectors(l);
     run.tokens += track(run.pr, `review:${run.skill}`, { ...m, modelUsage: usage });
     if (m.subtype !== 'success' || m.is_error) run.items.push({ who: 'docent', text: m.subtype === 'success' ? m.result : (m.errors ?? []).join(' ') || 'Claude stopped early.' });
     l.ended = true;

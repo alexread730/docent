@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerDecisions, applyEdit, editMessage, markOf, takeBlocks } from '../server/review.ts';
+import type { ModelUsage } from '@anthropic-ai/claude-agent-sdk';
+import { answerDecisions, applyEdit, editMessage, markOf, newUsage, takeBlocks, unused } from '../server/review.ts';
 import type { Pr, Run } from '../server/types.ts';
 
 /** A saved run with only the fields that decide its dot. */
@@ -68,4 +69,23 @@ test('a picked edit names the finding, and Claude can report it as handled', () 
 
 test('edits never run on another person\'s PR or on a finished one', () => {
   for (const pr of [{ mine: false, state: 'open' }, { mine: true, state: 'merged' }]) assert.throws(() => applyEdit({ id: 'none#1', ...pr } as Pr, { finding: 'x', edit: 0 }, false), /your own open PRs/);
+});
+
+const total = (i: number, w: number, o: number, c: number) => ({ inputTokens: i, cacheCreationInputTokens: w, outputTokens: o, cacheReadInputTokens: c }) as ModelUsage;
+
+test('a resumed session records only the tokens since its last total', () => {
+  const first = newUsage({}, { opus: total(10, 900, 90, 5000) });
+  assert.equal(first.usage.opus!.inputTokens, 1000);
+  // The next total comes from a new process, which starts with the saved "seen".
+  const next = newUsage(first.seen, { opus: total(12, 1100, 138, 7000), haiku: total(100, 0, 20, 0) });
+  assert.deepEqual([next.usage.opus!.inputTokens, next.usage.opus!.cacheReadInputTokens, next.usage.haiku!.inputTokens], [250, 2000, 120]);
+  assert.deepEqual(next.seen, { opus: { f: 1250, c: 7000 }, haiku: { f: 120, c: 0 } });
+});
+
+test('totals that start again are all new', () => {
+  assert.equal(newUsage({ opus: { f: 1000, c: 5000 } }, { opus: total(1, 200, 99, 400) }).usage.opus!.inputTokens, 300);
+});
+
+test('only the claude.ai connectors that a review does not use are turned off', () => {
+  assert.deepEqual(unused(['claude.ai Atlassian MCP', 'claude.ai Datadog', 'claude.ai monday.com', 'plugin:adc:github'], ['Atlassian MCP']), ['mcp__claude_ai_Datadog', 'mcp__claude_ai_monday_com']);
 });

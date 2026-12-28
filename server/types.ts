@@ -41,6 +41,8 @@ export interface Run {
   /** The finding whose edit the user picked last. It stays in the list until Claude reports the change as done. */
   fixing?: string;
   started: number; ended: number | null; tokens: number; session: string | null;
+  /** The session's totals that are already in the usage table, by model. A resumed session goes on from them. */
+  counted?: Record<string, { f: number; c: number }>;
   /** True from the end of a run until the user opens its report. */
   unseen?: boolean;
 }
