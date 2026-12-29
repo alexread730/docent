@@ -51,8 +51,7 @@ export async function openInCmux(pr: Pr, skill: string | null, force: boolean): 
   return hold(pr.id, async () => {
     const t = await terminal(pr);
     if (!t.ready) throw new Error(t.note);
-    if (t.id) await select(t.id);
-    if (!skill) { if (!t.id) throw new Error('This PR has no session in cmux.'); return { note: 'Switched to the session in cmux.' }; }
+    if (!skill) { if (!t.id) throw new Error('This PR has no session in cmux.'); await select(t.id, t.window); return { note: 'Switched to the session in cmux.' }; }
     if (isBusy(pr.id)) throw new Error('A review is still running in Docent. Wait for it, or stop it first.');
     const shell = skill === SHELL;
     if (!shell && t.session === 'busy') throw new Error('Claude is still working on this PR. Wait for it in the terminal.');
@@ -60,7 +59,7 @@ export async function openInCmux(pr: Pr, skill: string | null, force: boolean): 
     if (!shell) checkLimit(force);
     const start = shell ? null : launch(config.claude, commandFor(pr, skill));
     // Each review gets its own Claude session, so the report of an earlier one stays in its tab.
-    if (t.id) { await guard(pr, folder(pr)); await tab(t.id, folder(pr), start); }
+    if (t.id) { await guard(pr, folder(pr)); await tab(t.id, folder(pr), start); await select(t.id, t.window); }
     else {
       stop(pr.id); // a finished review in the panel may still hold a session in this folder
       const dir = await checkout(pr, () => {});

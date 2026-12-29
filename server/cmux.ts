@@ -22,7 +22,7 @@ async function cmux(...args: string[]): Promise<string> {
   }
 }
 
-export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null }
+export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null; /** The cmux window that holds it. */ window?: string }
 /** Finds a PR's workspace by its name. A renamed one is found by its folder. */
 export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Workspace | null {
   const name = nameOf(pr), dir = folder(pr);
@@ -31,7 +31,7 @@ export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Wor
 /** Lists the workspaces of every cmux window. cmux by itself lists only the window that Docent runs in. */
 async function allWorkspaces(): Promise<Workspace[]> {
   const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
-  const lists = await Promise.all(windows.map(async (w) => JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces', '--window', w.id)).workspaces as Workspace[]));
+  const lists = await Promise.all(windows.map(async (w) => (JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces', '--window', w.id)).workspaces as Workspace[]).map((s) => ({ ...s, window: w.id }))));
   return lists.flat();
 }
 
@@ -69,9 +69,9 @@ async function sessionOf(pr: Pr): Promise<Terminal['session']> {
 }
 
 /** What cmux and Claude have open for a PR. */
-export async function terminal(pr: Pr): Promise<Terminal & { id: string | null }> {
+export async function terminal(pr: Pr): Promise<Terminal & { id: string | null; window: string | null }> {
   const [w, session] = await Promise.all([workspaceOf(pr).catch((e: Error) => e), sessionOf(pr)]);
-  return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null };
+  return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null, window: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null, window: w?.window ?? null };
 }
 
 const opening = new Set<string>();
@@ -95,7 +95,13 @@ export async function needFree(pr: Pr): Promise<void> {
   if (pr.mine && (await inTerminal(pr))) throw new Error('This PR is open in cmux. Close its workspace there first, because both use the same folder.');
 }
 
-export const select = (id: string): Promise<string> => cmux('select-workspace', '--workspace', id);
+/** Switches to a workspace, and brings its window and cmux itself to the front. */
+export async function select(id: string, window: string | null): Promise<void> {
+  await cmux('select-workspace', '--workspace', id);
+  if (window) await cmux('focus-window', '--window', window);
+  // cmux raises its window, but macOS keeps the app that the user clicked in at the front.
+  await run('open', ['-a', 'cmux'], { timeout: 10_000 }).catch(() => {});
+}
 /** The part of a cmux command that names what to run. Without a command, cmux opens a plain shell. */
 const running = (command: string | null): string[] => (command === null ? [] : ['--command', command]);
 /** Opens a new tab in the workspace, runs a command in it, and shows it. The tabs that are already there stay as they are. */
@@ -107,7 +113,7 @@ export async function create(pr: Pr, command: string | null): Promise<void> {
   // cmux lists a new workspace a moment after it is made.
   for (let i = 0; i < 20; i++) {
     const w = await workspaceOf(pr);
-    if (w) return void (await select(w.id));
+    if (w) return void (await select(w.id, w.window ?? null));
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`cmux opened “${nameOf(pr)}”, but Docent could not switch to it.`);
