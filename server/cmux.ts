@@ -28,7 +28,13 @@ export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Wor
   const name = nameOf(pr), dir = folder(pr);
   return all.find((w) => (w.custom_title ?? w.title) === name) ?? all.find((w) => w.current_directory === dir) ?? null;
 }
-const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces')).workspaces, pr);
+/** Lists the workspaces of every cmux window. cmux by itself lists only the window that Docent runs in. */
+async function allWorkspaces(): Promise<Workspace[]> {
+  const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
+  const lists = await Promise.all(windows.map(async (w) => JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces', '--window', w.id)).workspaces as Workspace[]));
+  return lists.flat();
+}
+const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(await allWorkspaces(), pr);
 
 export interface Session { cwd: string; status: string }
 /** The state of the Claude sessions in a PR's folder: busy when any of them is not idle. */

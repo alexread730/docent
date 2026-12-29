@@ -56,6 +56,7 @@ The cmux button shows on your own open and draft PRs. It runs `verify-diff` or `
 
 - Start Docent from a cmux tab: run `pnpm start` there. cmux takes commands only from programs that it started. Quitting cmux also stops Docent and Auto-fix.
 - Each PR gets one workspace, named after the repository and the PR number.
+- Docent finds that workspace in any cmux window, so you can move it to another window.
 - The first time, Claude asks if you trust the folder. The review starts after you answer.
 - Findings stay in the terminal. Tokens used there are not in Docent's total, and Claude uses the sign-in of your own shell.
 - The terminal and the panel share one folder. While the workspace is open, the panel, suggested edits and Auto-fix do not work on that PR. Close the workspace to use them again.
