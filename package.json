@@ -7,10 +7,19 @@
   "scripts": {
     "start": "node server/index.ts",
     "dev": "node --watch server/index.ts",
+    "app": "node app/build.js && dist/Docent.app/Contents/MacOS/Electron",
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": { "@anthropic-ai/claude-agent-sdk": "^0.3.333" },
-  "devDependencies": { "@types/node": "^24.0.0", "typescript": "^7.0.2" },
-  "engines": { "node": ">=24" }
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.333"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.8.2",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
 }

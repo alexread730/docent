@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<meta name="color-scheme" content="dark">
+<title>Peek</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:transparent;overflow:hidden;font:13px/1 -apple-system,BlinkMacSystemFont,sans-serif;color:#e8eaee;-webkit-font-smoothing:antialiased;user-select:none;cursor:default}
+  #scrim{position:fixed;inset:0;background:#0009;opacity:0;transition:opacity .15s ease-in}
+  #panel{position:fixed;background:#0d0f12;border-radius:12px;box-shadow:0 0 0 1px #ffffff14,0 18px 60px #000c;opacity:0;transform:scale(.94) translateY(10px);transition:opacity .15s ease-in,transform .15s ease-in}
+  /* The way in is slower than the way out, and settles softly. main.js waits the same times. */
+  body.on #scrim{opacity:1;transition:opacity .22s ease-out}
+  body.on #panel{opacity:1;transform:none;transition:opacity .16s ease-out,transform .22s cubic-bezier(.2,.9,.25,1)}
+  #bar{height:44px;display:flex;align-items:center;gap:2px;padding:0 8px}
+  button{all:unset;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:#9ba3af}
+  button:hover:not(:disabled){background:#20242b;color:#e8eaee}
+  button:focus-visible{outline:2px solid #84b1ff}
+  button:disabled{opacity:.35}
+  svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  #url{position:relative;flex:1;min-width:0;height:30px;margin:0 6px;padding:0 8px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
+  #host{flex:none}
+  #title{color:#7d8590;overflow:hidden;text-overflow:ellipsis}
+  #url.bad #title{color:#ef7676}
+  #prog{position:absolute;left:8px;right:8px;bottom:1px;height:2px;border-radius:2px;overflow:hidden;visibility:hidden}
+  #prog::after{content:"";position:absolute;inset:0;width:40%;background:#84b1ff;animation:run 1.1s ease-in-out infinite}
+  body.loading #prog{visibility:visible}
+  @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+  @media (prefers-reduced-motion:reduce){#scrim,#panel{transition:none}#prog::after{animation:none;width:100%}}
+</style>
+</head>
+<body>
+<div id="scrim"></div>
+<div id="panel" role="dialog" aria-label="Peek">
+  <div id="bar">
+    <button id="back" aria-label="Back" title="Back (⌘[)"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+    <button id="forward" aria-label="Forward" title="Forward (⌘])"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
+    <button id="reload" aria-label="Reload" title="Reload (⌘R)"><svg viewBox="0 0 16 16"><path id="spin" d="M13 8a5 5 0 1 1-1.6-3.7M13 2.8v2.7h-2.7"/></svg></button>
+    <div id="url"><span id="host"></span><span id="title"></span><i id="prog"></i></div>
+    <button id="browser" aria-label="Open in your browser" title="Open in your browser (⇧⌘O)"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg></button>
+    <button id="close" aria-label="Close" title="Close (⌘W)"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </div>
+</div>
+<script src="peek.js"></script>
+</body>
+</html>

@@ -15,8 +15,30 @@ Node runs the TypeScript server as it is. The page is plain JavaScript modules w
 | `server/reviewed.ts` | Lists the coworkers' PRs you reviewed. |
 | `server/retro.ts` | Finds the Claude sessions behind a merged PR and opens `/retro` in the Claude app. |
 | `web/` | The page. `code.js` draws the diff and notes, `flow.js` the data flow. |
+| `app/` | The Mac app: a window around the same server and page, and the peek panel. |
 
 Everything Docent saves is in `~/.docent`. You can delete that folder at any time. You lose saved tours, notes and reviews.
+
+## The app
+
+`pnpm app` builds `dist/Docent.app` the first time, then opens it. Docent then has its own window, Dock icon and place in the app switcher. The browser still works: `pnpm start` and `http://localhost:4400` are unchanged.
+
+- The app is Electron with Docent's name and icon. It holds no Docent code and loads `app/main.js` from this folder, so `git pull` updates it. A new Electron version or a moved folder makes `pnpm app` build it again.
+- You can drag `dist/Docent.app` to the Dock and open it from there.
+- When a Docent server already runs, the app uses it and leaves it running at quit. When none runs, the app starts one and stops it at quit.
+- The red button hides the window. Auto-fix goes on until you quit with ⌘Q.
+- For reviews in cmux, the server must come from a cmux tab. Run `pnpm app` in a cmux tab, or keep `pnpm start` in one and open the app from the Dock.
+
+### Peek
+
+A link to another site, such as the PR on GitHub or the Jira ticket, opens in a panel over the window. Docent stays in view at both sides.
+
+- **One sign-in.** Every peek uses the same saved session. Sign in to GitHub or Jira once in a peek, and later peeks are signed in, also after a restart. The session is in `~/Library/Application Support/Docent`. Delete that folder to sign out everywhere.
+- Sign in with the site's own name and password. Google refuses to sign in inside an app like this one, so "Continue with Google" does not work in a peek.
+- The session is separate from your browser, so the first peek of a site asks you to sign in. There are no browser extensions in a peek, so no password manager fills the form.
+- The bar has back, forward, reload, "open in your browser", and close. The shortcuts are ⌘[, ⌘], ⌘R, ⇧⌘O and ⌘W. A click beside the panel also closes it.
+- ⌘-click a link to open it in your browser with no peek.
+- A site may open a small window to sign in. It uses the same session.
 
 ## Tokens
 

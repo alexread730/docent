@@ -9,6 +9,8 @@ pnpm start   # http://localhost:4400
 
 It needs Node 24, `gh` signed in, and Claude Code signed in.
 
+`pnpm app` opens Docent as a Mac app with its own window. See [the app](docs/how-it-works.md#the-app).
+
 - [How it works](docs/how-it-works.md): data, tokens, and the parts of the code
 - [What reviews may do](docs/review-safety.md): the gate that protects other people's code
 
