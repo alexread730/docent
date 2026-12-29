@@ -76,11 +76,8 @@ export async function needFree(pr: Pr): Promise<void> {
 }
 
 export const select = (id: string): Promise<string> => cmux('select-workspace', '--workspace', id);
-/** Types a message into the workspace and sends it. cmux refuses when the user has a draft or an open question there. */
-export async function say(id: string, text: string): Promise<void> {
-  await cmux('send', '--workspace', id, '--', text);
-  await cmux('send-key', '--workspace', id, '--', 'enter');
-}
+/** Opens a new tab in the workspace, runs a command in it, and shows it. The tabs that are already there stay as they are. */
+export const tab = (id: string, dir: string, command: string): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, '--command', command, '--focus', 'true');
 /** Creates the PR's workspace, runs a command in it, and shows it. */
 export async function create(pr: Pr, command: string): Promise<void> {
   await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), '--command', command);

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { create, hold, nameOf, quote, say, select, terminal } from './cmux.ts';
+import { create, folder, hold, nameOf, quote, select, tab, terminal } from './cmux.ts';
 import { config } from './config.ts';
 import { checkout } from './copy.ts';
 import { SETTINGS } from './gate.ts';
@@ -54,14 +54,15 @@ export async function openInCmux(pr: Pr, skill: string | null, force: boolean): 
     if (isBusy(pr.id)) throw new Error('A review is still running in Docent. Wait for it, or stop it first.');
     if (t.session === 'busy') throw new Error('Claude is still working on this PR. Wait for it in the terminal.');
     if (!t.id && t.session) throw new Error('Claude is open on this PR outside cmux. Close that session first.');
-    if (t.id && !t.session) throw new Error('Claude is not ready in this workspace. Answer its question in cmux, or close the workspace and try again.');
     checkLimit(force);
-    if (t.id) await say(t.id, commandFor(pr, skill));
+    const start = launch(config.claude, commandFor(pr, skill));
+    // Each review gets its own Claude session, so the report of an earlier one stays in its tab.
+    if (t.id) { await guard(pr, folder(pr)); await tab(t.id, folder(pr), start); }
     else {
       stop(pr.id); // a finished review in the panel may still hold a session in this folder
       const dir = await checkout(pr, () => {});
       await guard(pr, dir);
-      await create(pr, launch(config.claude, commandFor(pr, skill)));
+      await create(pr, start);
     }
     return { note: `Started ${skill} in cmux.` };
   });
