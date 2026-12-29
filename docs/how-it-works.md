@@ -34,6 +34,7 @@ Everything Docent saves is in `~/.docent`. You can delete that folder at any tim
 A link to another site, such as the PR on GitHub or the Jira ticket, opens in a panel over the window. Docent stays in view at both sides.
 
 - **One sign-in.** Every peek uses the same saved session. Sign in to GitHub or Jira once in a peek, and later peeks are signed in, also after a restart. The session is in `~/Library/Application Support/Docent`. Delete that folder to sign out everywhere.
+- Sign in with the site's own name and password. Google refuses to sign in inside an app like this one, so "Continue with Google" does not work in a peek.
 - The session is separate from your browser, so the first peek of a site asks you to sign in. There are no browser extensions in a peek, so no password manager fills the form.
 - The bar has back, forward, reload, "open in your browser", and close. The shortcuts are ⌘[, ⌘], ⌘R, ⇧⌘O and ⌘W. A click beside the panel also closes it.
 - ⌘-click a link to open it in your browser with no peek.
