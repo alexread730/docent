@@ -96,12 +96,14 @@ export async function needFree(pr: Pr): Promise<void> {
 }
 
 export const select = (id: string): Promise<string> => cmux('select-workspace', '--workspace', id);
+/** The part of a cmux command that names what to run. Without a command, cmux opens a plain shell. */
+const running = (command: string | null): string[] => (command === null ? [] : ['--command', command]);
 /** Opens a new tab in the workspace, runs a command in it, and shows it. The tabs that are already there stay as they are. */
-export const tab = (id: string, dir: string, command: string): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, '--command', command, '--focus', 'true');
+export const tab = (id: string, dir: string, command: string | null): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, ...running(command), '--focus', 'true');
 /** Creates the PR's workspace at the end of the PRs group, runs a command in it, and shows it. */
-export async function create(pr: Pr, command: string): Promise<void> {
+export async function create(pr: Pr, command: string | null): Promise<void> {
   const group = await prGroup();
-  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), '--command', command, '--window', group.window, '--group', group.id, '--group-placement', 'end');
+  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), ...running(command), '--window', group.window, '--group', group.id, '--group-placement', 'end');
   // cmux lists a new workspace a moment after it is made.
   for (let i = 0; i < 20; i++) {
     const w = await workspaceOf(pr);

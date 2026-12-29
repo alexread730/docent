@@ -12,6 +12,8 @@ import type { Pr } from './types.ts';
 
 /** The reviews that can run in cmux. */
 const IN_CMUX = ['verify-diff', 'review-branch'];
+/** Asks for a plain shell on the PR's branch in place of a review. */
+export const SHELL = 'terminal';
 
 /**
  * The shell command that starts Claude with a message. It keeps the plain name, because cmux puts its own `claude`
@@ -42,20 +44,21 @@ export async function guard(pr: Pr, dir: string): Promise<void> {
   writeFileSync(file, withHook(existsSync(file) ? readFileSync(file, 'utf8') : null, dir, nameOf(pr)));
 }
 
-/** Shows a PR's session in cmux, and starts a review there when one is named. Returns a message for the user. */
+/** Shows a PR's session in cmux, and starts a review or a plain shell there when one is named. Returns a message for the user. */
 export async function openInCmux(pr: Pr, skill: string | null, force: boolean): Promise<{ note: string }> {
   if (!pr.mine || (pr.state !== 'open' && pr.state !== 'draft')) throw new Error('Reviews in cmux work only on your own open PRs.');
-  if (skill !== null && !IN_CMUX.includes(skill)) throw new Error('That review does not run in cmux.');
+  if (skill !== null && skill !== SHELL && !IN_CMUX.includes(skill)) throw new Error('That review does not run in cmux.');
   return hold(pr.id, async () => {
     const t = await terminal(pr);
     if (!t.ready) throw new Error(t.note);
     if (t.id) await select(t.id);
     if (!skill) { if (!t.id) throw new Error('This PR has no session in cmux.'); return { note: 'Switched to the session in cmux.' }; }
     if (isBusy(pr.id)) throw new Error('A review is still running in Docent. Wait for it, or stop it first.');
-    if (t.session === 'busy') throw new Error('Claude is still working on this PR. Wait for it in the terminal.');
+    const shell = skill === SHELL;
+    if (!shell && t.session === 'busy') throw new Error('Claude is still working on this PR. Wait for it in the terminal.');
     if (!t.id && t.session) throw new Error('Claude is open on this PR outside cmux. Close that session first.');
-    checkLimit(force);
-    const start = launch(config.claude, commandFor(pr, skill));
+    if (!shell) checkLimit(force);
+    const start = shell ? null : launch(config.claude, commandFor(pr, skill));
     // Each review gets its own Claude session, so the report of an earlier one stays in its tab.
     if (t.id) { await guard(pr, folder(pr)); await tab(t.id, folder(pr), start); }
     else {
@@ -64,6 +67,6 @@ export async function openInCmux(pr: Pr, skill: string | null, force: boolean): 
       await guard(pr, dir);
       await create(pr, start);
     }
-    return { note: `Started ${skill} in cmux.` };
+    return { note: shell ? `Opened a terminal on ${pr.branch} in cmux.` : `Started ${skill} in cmux.` };
   });
 }
