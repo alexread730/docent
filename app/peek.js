@@ -4,10 +4,11 @@ const RELOAD = 'M13 8a5 5 0 1 1-1.6-3.7M13 2.8v2.7h-2.7', STOP = 'm4 4 8 8M12 4l
 
 let loading = false;
 window.peek.on((s) => {
-  document.body.classList.toggle('on', s.open);
-  if (!s.open) return;
+  if (!s.open) return void document.body.classList.remove('on');
   const p = $('panel').style;
   p.left = `${s.rect.x}px`; p.top = `${s.rect.y}px`; p.width = `${s.rect.width}px`; p.height = `${s.rect.height}px`;
+  // Reading the width makes the browser place the panel first, so that it has a start to grow in from.
+  if (!document.body.classList.contains('on')) { void $('panel').offsetWidth; document.body.classList.add('on'); }
   loading = s.loading;
   document.body.classList.toggle('loading', loading);
   $('host').textContent = s.host;

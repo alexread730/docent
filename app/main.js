@@ -8,6 +8,8 @@ import { isDocent, isWeb, label, pageRect, panel, parseEnv, plainAgent, target }
 const DIR = import.meta.dirname, ROOT = path.join(DIR, '..');
 const HOME = `http://localhost:${Number(process.env.DOCENT_PORT ?? 4400)}`;
 const SAFE = { sandbox: true, contextIsolation: true, nodeIntegration: false };
+/** How long the panel takes to grow in and to fade out. peek.html uses the same times. */
+const IN_MS = 220, OUT_MS = 150;
 
 // One name and one data folder, however the app is started. The peek sign-in is saved there.
 app.setName('Docent');
@@ -90,17 +92,18 @@ function openPeek(url) {
   for (const e of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(e, () => { if (peek?.page !== page) return; if (e === 'did-start-loading') peek.error = ''; tell(); });
   wc.on('did-fail-load', (_e, code, text, _url, main) => { if (main && code !== -3 && peek?.page === page) { peek.error = text; tell(); } }); // -3 is a load that another one replaced
   overlay.setVisible(true);
-  win.contentView.addChildView(page);
   layout();
   void wc.loadURL(url).catch(() => {});
-  wc.focus();
+  // A view cannot fade or grow. The empty panel plays the motion, and the site joins it at the end, already loading.
+  setTimeout(() => { if (peek?.page !== page) return; win.contentView.addChildView(page); layout(); wc.focus(); }, IN_MS);
 }
 /** Removes the panel and ends its page. The sign-in stays. */
 function closePeek() {
   if (!peek) return;
   const { page } = peek; peek = null;
   win.contentView.removeChildView(page); page.webContents.close();
-  tell(); overlay.setVisible(false);
+  tell();
+  setTimeout(() => { if (!peek) overlay.setVisible(false); }, OUT_MS); // after the panel has faded out
   void peeks.cookies.flushStore(); // a sign-in made in this peek is on disk before anything else happens
   win.webContents.focus();
 }
