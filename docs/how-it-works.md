@@ -35,8 +35,10 @@ The Sprint board is the first page. It copies your Jira board: To Do, In Progres
 
 Docent reads Jira with an Atlassian API token from the macOS Keychain. Add it once:
 
-1. Make a token at <https://id.atlassian.com/manage-profile/security/api-tokens>.
-2. Run `security add-generic-password -s docent-jira -a <your Atlassian email> -w`, and paste the token when it asks.
+1. Make a token at <https://id.atlassian.com/manage-profile/security/api-tokens>, and copy it.
+2. With the token on the clipboard, run `security add-generic-password -U -s docent-jira -a <your Atlassian email> -w "$(pbpaste)"`.
+
+The command reads the token from the clipboard. Do not use the password prompt of `security`: it keeps only the first 128 characters, and a token is longer.
 
 Docent finds it within a minute. To remove it, run `security delete-generic-password -s docent-jira`. Without a token the Sprint board shows these steps, and everything else works. `DOCENT_JIRA` names another Jira site.
 

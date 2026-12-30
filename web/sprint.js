@@ -82,7 +82,7 @@ function trouble() {
   const j = S.jira;
   if (!j || j.ready || !j.note) return '';
   return j.setup ? `<div class="setup"><h2>Connect Jira</h2><p>Docent reads your sprint with an Atlassian API token. It only reads, and the token stays in the macOS Keychain.</p>
-    <ol><li>Make a token at <a href="${TOKENS}" target="_blank" rel="noreferrer">id.atlassian.com</a>.</li><li>Run this in a terminal, with your Atlassian email, and paste the token when it asks:<pre>security add-generic-password -s docent-jira -a you@example.com -w</pre></li><li>Docent finds it within a minute.</li></ol><button class="btn" id="jsync">Check now</button></div>`
+    <ol><li>Make a token at <a href="${TOKENS}" target="_blank" rel="noreferrer">id.atlassian.com</a>, and copy it.</li><li>With the token on the clipboard, run this in a terminal, with your Atlassian email:<pre>security add-generic-password -U -s docent-jira -a you@example.com -w "$(pbpaste)"</pre>Do not type the token at a prompt of <code>security</code>: the prompt keeps only its first 128 characters.</li><li>Docent finds it within a minute.</li></ol><button class="btn" id="jsync">Check now</button></div>`
     : `<p class="jnote">${esc(j.note)} The board shows what Docent last read.</p>`;
 }
 export function sprintBoard(v) {
