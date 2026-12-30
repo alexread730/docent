@@ -52,7 +52,7 @@ function actions(i) {
 /** The item's folder as a link that opens a terminal tab there. Before the server names the folder, it says where the folder goes. */
 function dirLink(i) {
   const f = S.itemData.get(i.key)?.folder;
-  return f ? `<button class="link" data-act="shell" title="${f.made ? 'Open a terminal in this folder, in the item’s workspace in cmux' : 'Docent makes this worktree, then opens a terminal in it in cmux'}">${esc(f.dir)}</button>` : where(i);
+  return f ? `<button class="link" data-act="shell" title="${f.made ? 'Open a terminal in this folder in cmux, in the workspace of the item or of its Story' : 'Docent makes this worktree, then opens a terminal in it in cmux'}">${esc(f.dir)}</button>` : where(i);
 }
 const where = (i) => (i.repo ? `${esc(i.repo)}-${esc(i.key)} beside your clone, or the folder that already has the PR’s branch` : 'The Home Repo');
 function act(key, action) {

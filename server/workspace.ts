@@ -95,7 +95,7 @@ const BRIEF = (i: Item) => `Read Jira ticket ${i.key}, its parent and its childr
 
 /**
  * Shows an item's workspace in cmux, and makes it when there is none. "claude" and the reviews open a new tab with a new Claude session.
- * "shell" opens a new tab with a plain terminal in the item's folder.
+ * "shell" opens a new tab with a plain terminal in the item's folder. The tab goes into the item's workspace, or into the open workspace of its Story.
  * A Story opens as one workspace. A Dev Task goes into the group of its Story, which cmux makes at that time. Returns a message for the user.
  */
 export async function openItem(key: string, action: string, force: boolean): Promise<{ note: string }> {
@@ -109,12 +109,14 @@ export async function openItem(key: string, action: string, force: boolean): Pro
     if (review && !pr) throw new Error('This item has no open PR of yours to review.');
     const claude = review || action === 'claude';
     if (claude) checkLimit(force);
-    const all = await allWorkspaces(), had = find(all, item);
+    const all = await allWorkspaces(), story = item.parent ? findItem(item.parent) : undefined;
+    // A terminal for a Dev Task with no workspace of its own goes into the workspace of its Story, when that one is open.
+    const had = find(all, item) ?? (action === 'shell' && story ? find(all, story) : null);
     const dir = await folderFor(item, pr);
     const start = !claude ? null : launch(config.claude, review ? commandFor(pr!, action) : BRIEF(item));
     const said = review ? `Started ${action} in cmux.` : action === 'claude' ? 'Started Claude in cmux.' : had ? (action === 'shell' ? 'Opened a terminal in the workspace in cmux.' : 'Switched to the workspace in cmux.') : `Opened ${spaceName(item)} in cmux.`;
     if (had) { if (action !== 'open') await tab(had.id, dir, start); await select(had.id, had.window ?? null); return { note: said }; }
-    const name = spaceName(item), story = item.parent ? findItem(item.parent) : undefined;
+    const name = spaceName(item);
     // A Story opens as a plain workspace. It becomes the head of a group when the first of its Dev Tasks opens.
     let into = null;
     if (story) {
