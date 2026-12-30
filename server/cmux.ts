@@ -36,7 +36,7 @@ export async function allWorkspaces(): Promise<Workspace[]> {
 
 /** The cmux sidebar group that holds every PR workspace. */
 export const GROUP = 'PRs';
-export interface Group { id: string; name: string; window: string; anchor_workspace_id?: string }
+export interface Group { id: string; name: string; window: string; anchor_workspace_id?: string; /** cmux made the head itself: nobody opened it to work in. */ anchor_workspace_is_generated?: boolean }
 export const pickGroup = (all: Group[]): Group | null => all.find((g) => g.name === GROUP) ?? null;
 /** Lists the workspace groups of every cmux window. A group belongs to one window. */
 export async function allGroups(): Promise<Group[]> {

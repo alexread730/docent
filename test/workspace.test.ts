@@ -11,8 +11,7 @@ const repos = path.join(root, 'repos');
 after(() => rmSync(root, { recursive: true, force: true }));
 process.env.DOCENT_DATA_DIR = root;
 process.env.DOCENT_REPOS_ROOT = repos;
-const { COLOR, folderFor, folderOf, ownPr, parseTrees, pickFolder, spaceName, worktreeDir } = await import('../server/workspace.ts');
-const { pickWorkspace } = await import('../server/cmux.ts');
+const { COLOR, find, folderFor, folderOf, headsLast, ownPr, parseTrees, pickFolder, spaceName, target, worktreeDir } = await import('../server/workspace.ts');
 
 const item = (x: Partial<Item>): Item => ({ key: 'ADC-7', type: 'task', title: 'app: add it', status: 'Open', column: 'todo', closed: false, parent: null, feature: null, assignee: null, mine: true, repo: 'app', url: '', ...x });
 const pr = (x: Partial<Pr>): Pr => ({ id: 'app#3', repo: 'app', n: 3, ticket: 'ADC-7', mine: true, state: 'open', branch: 'feat/it', ...x }) as Pr;
@@ -55,13 +54,24 @@ test('a review runs on the item’s own open PR of yours', () => {
   assert.equal(ownPr(item({ key: 'ADC-9' }), all), null);
 });
 
-test('a workspace in the Home Repo is found by its name only', () => {
-  const space = (id: string, title: string, dir: string) => ({ id, title, custom_title: null, current_directory: dir });
-  const all = [space('a', 'other', repos), space('b', 'ADC-7 Short goal', repos), space('c', 'renamed', path.join(repos, 'app-ADC-7'))];
-  const story = item({ repo: null, title: 'Short goal' });
-  assert.equal(pickWorkspace(all, spaceName(story), worktreeDir(story))?.id, 'b');
-  assert.equal(pickWorkspace(all.slice(0, 1), spaceName(story), worktreeDir(story)), null);
-  assert.equal(pickWorkspace(all, spaceName(item({})), worktreeDir(item({})))?.id, 'c');
+const space = (id: string, title: string, dir = repos) => ({ id, title, custom_title: null, current_directory: dir });
+
+test('a workspace is found by the key at the start of its name, or by the item’s own folder', () => {
+  const all = [space('a', 'other'), space('x', 'ADC-77 Short goal'), space('b', 'ADC-7 - My name'), space('c', 'renamed', path.join(repos, 'app-ADC-7'))];
+  assert.equal(find(all, item({ repo: null }))?.id, 'b');
+  assert.equal(find(all.slice(0, 2), item({ repo: null })), null);
+  assert.equal(find([all[0]!, all[3]!], item({}))?.id, 'c');
+});
+
+test('a Dev Task’s terminal goes into the Story’s workspace that you opened, not the group head that cmux made', () => {
+  const task = item({ parent: 'ADC-5' }), story = item({ key: 'ADC-5', type: 'story', repo: null, title: 'Ranges' });
+  const head = space('head', 'ADC-5 Ranges'), own = space('own', 'ADC-7 app'), mine = space('mine', 'ADC-5 - Date Ranges');
+  const groups = [{ id: 'g', name: 'ADC-5 Ranges', window: 'w', anchor_workspace_id: 'head', anchor_workspace_is_generated: true }];
+  const all = headsLast([head, own, mine], groups);
+  assert.equal(target(all, task, story, 'shell')?.id, 'mine');
+  assert.equal(target(all, task, story, 'open')?.id, 'own');
+  assert.equal(target([own], task, story, 'shell')?.id, 'own');
+  assert.equal(target([], task, story, 'shell'), null);
 });
 
 test('Docent adds a worktree beside the clone, and finds it again', async () => {
