@@ -22,13 +22,39 @@ async function cmux(...args: string[]): Promise<string> {
   }
 }
 
-export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null }
+export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null; /** The cmux window that holds it. */ window?: string }
 /** Finds a PR's workspace by its name. A renamed one is found by its folder. */
 export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Workspace | null {
   const name = nameOf(pr), dir = folder(pr);
   return all.find((w) => (w.custom_title ?? w.title) === name) ?? all.find((w) => w.current_directory === dir) ?? null;
 }
-const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces')).workspaces, pr);
+/** Lists the workspaces of every cmux window. cmux by itself lists only the window that Docent runs in. */
+async function allWorkspaces(): Promise<Workspace[]> {
+  const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
+  const lists = await Promise.all(windows.map(async (w) => (JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces', '--window', w.id)).workspaces as Workspace[]).map((s) => ({ ...s, window: w.id }))));
+  return lists.flat();
+}
+
+/** The cmux sidebar group that holds every PR workspace. */
+export const GROUP = 'PRs';
+export interface Group { id: string; name: string; window: string }
+export const pickGroup = (all: Group[]): Group | null => all.find((g) => g.name === GROUP) ?? null;
+/** Lists the workspace groups of every cmux window. A group belongs to one window. */
+async function allGroups(): Promise<Group[]> {
+  const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
+  const lists = await Promise.all(windows.map(async (w) => (JSON.parse(await cmux('--json', '--id-format', 'both', 'workspace-group', 'list', '--window', w.id)).groups as Omit<Group, 'window'>[]).map((g) => ({ ...g, window: w.id }))));
+  return lists.flat();
+}
+/** Finds the PRs group in any window. Makes it in Docent's window when there is none. */
+async function prGroup(): Promise<Group> {
+  const found = pickGroup(await allGroups());
+  if (found) return found;
+  await cmux('workspace-group', 'create', '--name', GROUP, '--idempotency-key', 'docent-prs');
+  const made = pickGroup(await allGroups());
+  if (!made) throw new Error(`cmux did not make the “${GROUP}” group.`);
+  return made;
+}
+const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(await allWorkspaces(), pr);
 
 export interface Session { cwd: string; status: string }
 /** The state of the Claude sessions in a PR's folder: busy when any of them is not idle. */
@@ -43,9 +69,9 @@ async function sessionOf(pr: Pr): Promise<Terminal['session']> {
 }
 
 /** What cmux and Claude have open for a PR. */
-export async function terminal(pr: Pr): Promise<Terminal & { id: string | null }> {
+export async function terminal(pr: Pr): Promise<Terminal & { id: string | null; window: string | null }> {
   const [w, session] = await Promise.all([workspaceOf(pr).catch((e: Error) => e), sessionOf(pr)]);
-  return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null };
+  return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null, window: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null, window: w?.window ?? null };
 }
 
 const opening = new Set<string>();
@@ -69,19 +95,25 @@ export async function needFree(pr: Pr): Promise<void> {
   if (pr.mine && (await inTerminal(pr))) throw new Error('This PR is open in cmux. Close its workspace there first, because both use the same folder.');
 }
 
-export const select = (id: string): Promise<string> => cmux('select-workspace', '--workspace', id);
-/** Types a message into the workspace and sends it. cmux refuses when the user has a draft or an open question there. */
-export async function say(id: string, text: string): Promise<void> {
-  await cmux('send', '--workspace', id, '--', text);
-  await cmux('send-key', '--workspace', id, '--', 'enter');
+/** Switches to a workspace, and brings its window and cmux itself to the front. */
+export async function select(id: string, window: string | null): Promise<void> {
+  await cmux('select-workspace', '--workspace', id);
+  if (window) await cmux('focus-window', '--window', window);
+  // cmux raises its window, but macOS keeps the app that the user clicked in at the front.
+  await run('open', ['-a', 'cmux'], { timeout: 10_000 }).catch(() => {});
 }
-/** Creates the PR's workspace, runs a command in it, and shows it. */
-export async function create(pr: Pr, command: string): Promise<void> {
-  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), '--command', command);
+/** The part of a cmux command that names what to run. Without a command, cmux opens a plain shell. */
+const running = (command: string | null): string[] => (command === null ? [] : ['--command', command]);
+/** Opens a new tab in the workspace, runs a command in it, and shows it. The tabs that are already there stay as they are. */
+export const tab = (id: string, dir: string, command: string | null): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, ...running(command), '--focus', 'true');
+/** Creates the PR's workspace at the end of the PRs group, runs a command in it, and shows it. */
+export async function create(pr: Pr, command: string | null): Promise<void> {
+  const group = await prGroup();
+  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), ...running(command), '--window', group.window, '--group', group.id, '--group-placement', 'end');
   // cmux lists a new workspace a moment after it is made.
   for (let i = 0; i < 20; i++) {
     const w = await workspaceOf(pr);
-    if (w) return void (await select(w.id));
+    if (w) return void (await select(w.id, w.window ?? null));
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`cmux opened “${nameOf(pr)}”, but Docent could not switch to it.`);

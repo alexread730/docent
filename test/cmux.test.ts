@@ -10,7 +10,7 @@ import type { Pr } from '../server/types.ts';
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "docent-cmux it's-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 process.env.DOCENT_DATA_DIR = root;
-const { folder, pickWorkspace, quote, sessionState } = await import('../server/cmux.ts');
+const { folder, pickGroup, pickWorkspace, quote, sessionState } = await import('../server/cmux.ts');
 const { guard, launch, openInCmux, withHook } = await import('../server/terminal.ts');
 
 const pr = { id: 'app#3', repo: 'app', n: 3, mine: true, state: 'open' } as Pr;
@@ -21,6 +21,12 @@ test('a workspace is found by its name, then by its folder', () => {
   assert.equal(pickWorkspace([renamed, space('a', 'app 3', null)], pr)?.id, 'a');
   assert.equal(pickWorkspace([space('c', 'app 33', null), renamed], pr)?.id, 'b');
   assert.equal(pickWorkspace([space('c', 'app 33', `${folder(pr)}3`)], pr), null);
+});
+
+test('the PRs group is found by its exact name', () => {
+  const g = (id: string, name: string) => ({ id, name, window: 'w' });
+  assert.equal(pickGroup([g('a', 'PRs old'), g('b', 'PRs')])?.id, 'b');
+  assert.equal(pickGroup([g('a', 'prs')]), null);
 });
 
 test('only sessions in the folder of the PR count, and one at work makes it busy', () => {

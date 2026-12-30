@@ -107,7 +107,7 @@ function frame() {
   const p = prById(S.pr), b = S.view === 'board', d = S.data.get(S.pr), burger = '<button id="burger" aria-label="Show pull requests">☰</button>';
   document.title = b || !p ? 'Docent' : `${p.title} · Docent`;
   $('#head').innerHTML = b || !p ? `${burger}<div class="t"><h1>Board</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>${PAST}` :
-    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
+    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}${p.mine && (p.state === 'open' || p.state === 'draft') ? `<a href="#" id="branch" title="Open a terminal on this branch in cmux" style="color:inherit">${esc(p.branch)}</a>` : `<span>${esc(p.branch)}</span>`}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
      ${p.mine ? '' : PAST}${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.mine && (p.state === 'open' || p.state === 'draft') ? '<button class="btn q" id="cmux" aria-haspopup="true">cmux</button>' : ''}${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
   $('#burger').onclick = () => side(true);
   // The list starts loading when the pointer arrives, so it is ready at the click.
@@ -119,6 +119,7 @@ function frame() {
     t.disabled = false; t.textContent = 'Retro';
   };
   if ($('#rev')) $('#rev').onclick = () => { if (!d) return; menu(p, d.run, (r) => (d.run = r)); panel.see = see; };
+  if ($('#branch')) $('#branch').onclick = (e) => { e.preventDefault(); void ask('Opening cmux. The first time can take a minute.'); call('cmux/open', { id: p.id, skill: 'terminal' }).then((r) => ask(r.note)).catch(oops); };
   if ($('#cmux')) $('#cmux').onclick = () => { if (d) void cmuxMenu(p).catch(oops); };
   lists();
 }

@@ -49,7 +49,7 @@ export async function cmuxMenu(pr) {
   const item = (skill, title, text, off) => `<button class="o" role="menuitem" data-c="${skill}" ${off ? 'disabled style="opacity:.45"' : ''}><b>${title}</b><small>${text}</small></button>`;
   $('#over').innerHTML = `<div class="pop" role="menu" aria-label="cmux">${t.open ? item('', 'Go to session', t.session === 'busy' ? 'Claude is working.' : t.session ? 'Claude is ready for you.' : 'Claude may have a question for you.') : ''}
     ${['verify-diff', 'review-branch'].map((s) => item(s, s, ABOUT[s][0], !t.ready || t.session === 'busy')).join('')}
-    <div class="f">${t.ready ? 'Runs in this PR’s cmux workspace. The report stays in the terminal, and its tokens are not counted here.' : esc(t.note)}</div></div>`;
+    <div class="f">${t.ready ? 'Runs in a new tab of this PR’s cmux workspace. The report stays in the terminal, and its tokens are not counted here.' : esc(t.note)}</div></div>`;
   $$('.pop [data-c]').forEach((b) => (b.onclick = () => {
     close(); void ask('Opening cmux. The first time can take a minute.');
     call('cmux/open', { id: pr.id, skill: b.dataset.c || null }).then((r) => ask(r.note)).catch(oops);
