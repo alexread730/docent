@@ -23,13 +23,12 @@ async function cmux(...args: string[]): Promise<string> {
 }
 
 export interface Workspace { id: string; title: string; custom_title: string | null; current_directory: string | null; /** The cmux window that holds it. */ window?: string }
-/** Finds a PR's workspace by its name. A renamed one is found by its folder. */
-export function pickWorkspace(all: Workspace[], pr: Pick<Pr, 'repo' | 'n'>): Workspace | null {
-  const name = nameOf(pr), dir = folder(pr);
-  return all.find((w) => (w.custom_title ?? w.title) === name) ?? all.find((w) => w.current_directory === dir) ?? null;
+/** Finds a workspace by its name. A renamed one is found by its folder, when that folder belongs to it alone. */
+export function pickWorkspace(all: Workspace[], name: string, dir: string | null): Workspace | null {
+  return all.find((w) => (w.custom_title ?? w.title) === name) ?? (dir ? all.find((w) => w.current_directory === dir) : undefined) ?? null;
 }
 /** Lists the workspaces of every cmux window. cmux by itself lists only the window that Docent runs in. */
-async function allWorkspaces(): Promise<Workspace[]> {
+export async function allWorkspaces(): Promise<Workspace[]> {
   const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
   const lists = await Promise.all(windows.map(async (w) => (JSON.parse(await cmux('--json', '--id-format', 'both', 'list-workspaces', '--window', w.id)).workspaces as Workspace[]).map((s) => ({ ...s, window: w.id }))));
   return lists.flat();
@@ -37,10 +36,10 @@ async function allWorkspaces(): Promise<Workspace[]> {
 
 /** The cmux sidebar group that holds every PR workspace. */
 export const GROUP = 'PRs';
-export interface Group { id: string; name: string; window: string }
+export interface Group { id: string; name: string; window: string; anchor_workspace_id?: string }
 export const pickGroup = (all: Group[]): Group | null => all.find((g) => g.name === GROUP) ?? null;
 /** Lists the workspace groups of every cmux window. A group belongs to one window. */
-async function allGroups(): Promise<Group[]> {
+export async function allGroups(): Promise<Group[]> {
   const windows: { id: string }[] = JSON.parse(await cmux('--json', 'list-windows'));
   const lists = await Promise.all(windows.map(async (w) => (JSON.parse(await cmux('--json', '--id-format', 'both', 'workspace-group', 'list', '--window', w.id)).groups as Omit<Group, 'window'>[]).map((g) => ({ ...g, window: w.id }))));
   return lists.flat();
@@ -54,7 +53,7 @@ async function prGroup(): Promise<Group> {
   if (!made) throw new Error(`cmux did not make the “${GROUP}” group.`);
   return made;
 }
-const workspaceOf = async (pr: Pr): Promise<Workspace | null> => pickWorkspace(await allWorkspaces(), pr);
+const workspaceOf = async (name: string, dir: string | null): Promise<Workspace | null> => pickWorkspace(await allWorkspaces(), name, dir);
 
 export interface Session { cwd: string; status: string }
 /** The state of the Claude sessions in a PR's folder: busy when any of them is not idle. */
@@ -62,15 +61,17 @@ export function sessionState(all: Session[], dir: string): Terminal['session'] {
   const here = all.filter((s) => s.cwd === dir || s.cwd.startsWith(dir + path.sep));
   return !here.length ? null : here.some((s) => s.status !== 'idle') ? 'busy' : 'idle';
 }
+/** Every Claude session on this Mac. */
+export const allSessions = async (): Promise<Session[]> => JSON.parse((await run(config.claude, ['agents', '--json'], { env: claudeEnv(), timeout: 10_000 })).stdout);
 async function sessionOf(pr: Pr): Promise<Terminal['session']> {
   let dir = folder(pr);
   try { dir = realpathSync(dir); } catch { return null; /* no folder, so no session in it */ }
-  return sessionState(JSON.parse((await run(config.claude, ['agents', '--json'], { env: claudeEnv(), timeout: 10_000 })).stdout), dir);
+  return sessionState(await allSessions(), dir);
 }
 
 /** What cmux and Claude have open for a PR. */
 export async function terminal(pr: Pr): Promise<Terminal & { id: string | null; window: string | null }> {
-  const [w, session] = await Promise.all([workspaceOf(pr).catch((e: Error) => e), sessionOf(pr)]);
+  const [w, session] = await Promise.all([workspaceOf(nameOf(pr), folder(pr)).catch((e: Error) => e), sessionOf(pr)]);
   return w instanceof Error ? { ready: false, note: w.message, open: false, session, id: null, window: null } : { ready: true, note: '', open: !!w, session, id: w?.id ?? null, window: w?.window ?? null };
 }
 
@@ -106,15 +107,30 @@ export async function select(id: string, window: string | null): Promise<void> {
 const running = (command: string | null): string[] => (command === null ? [] : ['--command', command]);
 /** Opens a new tab in the workspace, runs a command in it, and shows it. The tabs that are already there stay as they are. */
 export const tab = (id: string, dir: string, command: string | null): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, ...running(command), '--focus', 'true');
-/** Creates the PR's workspace at the end of the PRs group, runs a command in it, and shows it. */
-export async function create(pr: Pr, command: string | null): Promise<void> {
-  const group = await prGroup();
-  await cmux('new-workspace', '--name', nameOf(pr), '--cwd', folder(pr), ...running(command), '--window', group.window, '--group', group.id, '--group-placement', 'end');
+/** Sets the color of a workspace in the cmux sidebar. */
+export const paint = (id: string, color: string): Promise<string> => cmux('workspace-action', '--action', 'set-color', '--workspace', id, '--color', color);
+/**
+ * Makes a sidebar group with this name, once. With `from`, that open workspace becomes the head of the group.
+ * With none, cmux makes the head: a new workspace in the folder that carries the group's name.
+ */
+export async function group(name: string, dir: string, key: string, from: string | null = null): Promise<Group> {
+  const found = (await allGroups()).find((g) => g.name === name);
+  if (found) return found;
+  await cmux('workspace-group', 'create', '--name', name, ...(from ? ['--from', from] : ['--cwd', dir]), '--idempotency-key', key);
+  const made = (await allGroups()).find((g) => g.name === name);
+  if (!made) throw new Error(`cmux did not make the “${name}” group.`);
+  return made;
+}
+/** Creates a workspace, runs a command in it, and shows it. With a group, it goes to the end of that group. */
+export async function open(name: string, dir: string, command: string | null, into: Group | null, color: string | null = null): Promise<void> {
+  await cmux('new-workspace', '--name', name, '--cwd', dir, ...running(command), ...(into ? ['--window', into.window, '--group', into.id, '--group-placement', 'end'] : []));
   // cmux lists a new workspace a moment after it is made.
   for (let i = 0; i < 20; i++) {
-    const w = await workspaceOf(pr);
-    if (w) return void (await select(w.id, w.window ?? null));
+    const w = await workspaceOf(name, null);
+    if (w) { if (color) await paint(w.id, color).catch(() => {}); return void (await select(w.id, w.window ?? null)); }
     await new Promise((r) => setTimeout(r, 150));
   }
-  throw new Error(`cmux opened “${nameOf(pr)}”, but Docent could not switch to it.`);
+  throw new Error(`cmux opened “${name}”, but Docent could not switch to it.`);
 }
+/** Creates the PR's workspace at the end of the PRs group, runs a command in it, and shows it. */
+export const create = async (pr: Pr, command: string | null): Promise<void> => open(nameOf(pr), folder(pr), command, await prGroup());

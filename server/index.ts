@@ -3,7 +3,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import path from 'node:path';
 import { config } from './config.ts';
 import { drop, load, save, scan, usage } from './db.ts';
-import { allPrs, fileLines, files, findPr, openPr, searchPrs, syncPrs, syncReviews } from './github.ts';
+import { allPrs, fileLines, files, findPr, openPr, prsByTicket, searchPrs, syncPrs, syncReviews } from './github.ts';
+import { allItems, findItem, itemDetail, jiraState, syncItems } from './jira.ts';
+import { itemTerminals, openItem } from './workspace.ts';
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
@@ -28,8 +30,11 @@ let syncing: Promise<void> | null = null, problem: string | null = null, synced 
 function sync(): Promise<void> {
   return (syncing ??= (async () => {
     try {
+      // Jira has its own trouble, such as a missing token. It must not hold up the PRs.
+      const board = syncItems().then((c) => { if (c) push('items', sprint()); });
       const changed = await syncPrs();
       synced = Date.now();
+      await board;
       if (changed || problem) { problem = null; push('prs', allPrs()); }
       // A missing status is not worth an error message: the next round asks again.
       if (await syncReviews().catch(() => false)) push('prs', allPrs());
@@ -43,6 +48,11 @@ function sync(): Promise<void> {
   })().finally(() => (syncing = null)));
 }
 setInterval(() => { if (clients.size || anyAutoFix()) void sync(); }, config.syncMs).unref();
+
+/** What the Sprint board shows: the items, and whether Jira answers. */
+const sprint = () => ({ items: allItems(), jira: jiraState() });
+/** An item with the items under it: the Dev Tasks of a Story, or the Stories and Bugs of a Feature. */
+const family = (key: string): string[] => [key, ...allItems().filter((i) => i.parent === key || (i.feature?.key === key && i.type !== 'task')).map((i) => i.key)];
 
 const notesKey = (pr: Pr) => `notes:${pr.id}`;
 const need = (id: unknown): Pr => { const p = findPr(String(id)); if (!p) throw new Error('Docent does not know this PR yet.'); return p; };
@@ -73,6 +83,14 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
   'POST /api/retro': (b) => openRetro(need(b.id)),
   'POST /api/cmux': (b) => terminal(need(b.id)),
   'POST /api/cmux/open': (b) => openInCmux(need(b.id), typeof b.skill === 'string' ? b.skill : null, !!b.force),
+  'POST /api/item': async (b) => {
+    const item = findItem(String(b.key)); if (!item) throw new Error('Docent does not know this item yet.');
+    // The page still shows the item when Jira or GitHub does not answer.
+    const [detail, prs] = await Promise.all([itemDetail(item.key).catch((e: Error) => ({ error: e.message })), prsByTicket(family(item.key)).catch(() => allPrs().filter((p) => family(item.key).includes(p.ticket ?? '')))]);
+    return { detail, prs };
+  },
+  'POST /api/items/cmux': () => itemTerminals(),
+  'POST /api/item/open': (b) => openItem(String(b.key), String(b.action ?? 'open'), !!b.force),
   'POST /api/review': async (b) => { const p = need(b.id); await needFree(p); return start(p, String(b.skill), !!b.deep, !!b.force); },
   'POST /api/review/reply': async (b) => { const p = need(b.id); await needFree(p); reply(p, Array.isArray(b.picks) ? b.picks : String(b.text).slice(0, 8000), !!b.force); return true; },
   'POST /api/review/edit': async (b) => { const p = need(b.id); await needFree(p); applyEdit(p, { finding: String(b.finding), edit: Number(b.edit) }, !!b.force); return true; },
@@ -91,7 +109,7 @@ async function body(req: IncomingMessage): Promise<Body> {
 
 /** The page carries its first data, so the sidebar paints with the first frame. */
 function page(): string {
-  const boot = JSON.stringify({ prs: allPrs(), usage: usage(), auto: autoFixes(), marks: marks(), problem, synced }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ ...sprint(), prs: allPrs(), usage: usage(), auto: autoFixes(), marks: marks(), problem, synced }).replace(/</g, '\\u003c');
   return readFileSync(path.join(WEB, 'index.html'), 'utf8').replace('/*BOOT*/', () => boot);
 }
 
