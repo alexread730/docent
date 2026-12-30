@@ -109,11 +109,14 @@ const running = (command: string | null): string[] => (command === null ? [] : [
 export const tab = (id: string, dir: string, command: string | null): Promise<string> => cmux('new-surface', '--workspace', id, '--working-directory', dir, ...running(command), '--focus', 'true');
 /** Sets the color of a workspace in the cmux sidebar. */
 export const paint = (id: string, color: string): Promise<string> => cmux('workspace-action', '--action', 'set-color', '--workspace', id, '--color', color);
-/** Makes a sidebar group with this name, once. Its first workspace opens in the folder and carries the group's name. */
-export async function group(name: string, dir: string, key: string): Promise<Group> {
+/**
+ * Makes a sidebar group with this name, once. With `from`, that open workspace becomes the head of the group.
+ * With none, cmux makes the head: a new workspace in the folder that carries the group's name.
+ */
+export async function group(name: string, dir: string, key: string, from: string | null = null): Promise<Group> {
   const found = (await allGroups()).find((g) => g.name === name);
   if (found) return found;
-  await cmux('workspace-group', 'create', '--name', name, '--cwd', dir, '--idempotency-key', key);
+  await cmux('workspace-group', 'create', '--name', name, ...(from ? ['--from', from] : ['--cwd', dir]), '--idempotency-key', key);
   const made = (await allGroups()).find((g) => g.name === name);
   if (!made) throw new Error(`cmux did not make the “${name}” group.`);
   return made;

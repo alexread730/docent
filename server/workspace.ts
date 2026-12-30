@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { allSessions, allWorkspaces, group, open, paint, pickWorkspace, select, sessionState, tab, type Workspace } from './cmux.ts';
+import { allSessions, allWorkspaces, group, open, paint, pickWorkspace, sessionState, select, tab, type Workspace } from './cmux.ts';
 import { config } from './config.ts';
 import { prsByTicket } from './github.ts';
 import { checkLimit } from './guide.ts';
@@ -88,7 +88,7 @@ const BRIEF = (i: Item) => `Read Jira ticket ${i.key}, its parent and its childr
 
 /**
  * Shows an item's workspace in cmux, and makes it when there is none. "claude" and the reviews open a new tab with a new Claude session.
- * A Dev Task goes into the group of its Story. Returns a message for the user.
+ * A Story opens as one workspace. A Dev Task goes into the group of its Story, which cmux makes at that time. Returns a message for the user.
  */
 export async function openItem(key: string, action: string, force: boolean): Promise<{ note: string }> {
   const item = findItem(key);
@@ -106,18 +106,13 @@ export async function openItem(key: string, action: string, force: boolean): Pro
     const said = review ? `Started ${action} in cmux.` : action === 'claude' ? 'Started Claude in cmux.' : had ? 'Switched to the workspace in cmux.' : `Opened ${spaceName(item)} in cmux.`;
     if (had) { if (start) await tab(had.id, dir, start); await select(had.id, had.window ?? null); return { note: said }; }
     const name = spaceName(item), story = item.parent ? findItem(item.parent) : undefined;
-    if (item.type === 'story') {
-      // The first workspace of a Story's group is the Story itself.
-      const g = await group(name, dir, `docent-${key}`), id = g.anchor_workspace_id ?? pickWorkspace(await allWorkspaces(), name, null)?.id;
-      if (!id) throw new Error(`cmux made the “${name}” group, but Docent could not find its workspace.`);
-      await paint(id, COLOR.story).catch(() => {});
-      if (start) await tab(id, dir, start);
-      await select(id, g.window);
-    } else {
-      let into = null;
-      if (story) { into = await group(spaceName(story), config.reposRoot, `docent-${story.key}`); if (into.anchor_workspace_id) await paint(into.anchor_workspace_id, COLOR.story).catch(() => {}); }
-      await open(name, dir, start, into, COLOR[item.type]);
+    // A Story opens as a plain workspace. It becomes the head of a group when the first of its Dev Tasks opens.
+    let into = null;
+    if (story) {
+      into = await group(spaceName(story), config.reposRoot, `docent-${story.key}`, find(all, story)?.id ?? null);
+      if (into.anchor_workspace_id) await paint(into.anchor_workspace_id, COLOR.story).catch(() => {});
     }
+    await open(name, dir, start, into, COLOR[item.type]);
     return { note: said };
   } finally { opening.delete(key); }
 }
