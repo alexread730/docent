@@ -5,7 +5,7 @@ import { config } from './config.ts';
 import { drop, load, save, scan, usage } from './db.ts';
 import { allPrs, fileLines, files, findPr, openPr, prsByTicket, searchPrs, syncPrs, syncReviews } from './github.ts';
 import { allItems, findItem, itemDetail, jiraState, syncItems } from './jira.ts';
-import { itemTerminals, openItem } from './workspace.ts';
+import { folderOf, itemTerminals, openItem, ownPr } from './workspace.ts';
 import { explain, makeTour, OverLimit, savedTour } from './guide.ts';
 import { anyAutoFix, autoFixes, setAutoFix, watch } from './autofix.ts';
 import { openRetro } from './retro.ts';
@@ -87,7 +87,8 @@ const api: Record<string, (b: Body, req: IncomingMessage, res: ServerResponse) =
     const item = findItem(String(b.key)); if (!item) throw new Error('Docent does not know this item yet.');
     // The page still shows the item when Jira or GitHub does not answer.
     const [detail, prs] = await Promise.all([itemDetail(item.key).catch((e: Error) => ({ error: e.message })), prsByTicket(family(item.key)).catch(() => allPrs().filter((p) => family(item.key).includes(p.ticket ?? '')))]);
-    return { detail, prs };
+    // Null when git does not answer: the page then says where the folder goes, with no link.
+    return { detail, prs, folder: await folderOf(item, ownPr(item, prs)).catch(() => null) };
   },
   'POST /api/items/cmux': () => itemTerminals(),
   'POST /api/item/open': (b) => openItem(String(b.key), String(b.action ?? 'open'), !!b.force),

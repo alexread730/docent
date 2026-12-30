@@ -52,7 +52,7 @@ Click a card to open the item. The page shows its acceptance criteria and descri
 
 ### Items in cmux
 
-Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff` and `review-branch`, each in a new tab.
+Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff` and `review-branch`, each in a new tab. The box shows the item's folder as a link. The link opens a new tab with a plain terminal in that folder, in the item's workspace, and makes the workspace or the worktree when there is none.
 
 - The workspace has the color of its type: green, blue, red or purple.
 - A Dev Task goes into the sidebar group of its Story. The first workspace of that group is the Story itself. A Bug, or a Story with no Dev Task open, stands alone.

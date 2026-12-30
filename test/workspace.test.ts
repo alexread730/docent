@@ -11,7 +11,7 @@ const repos = path.join(root, 'repos');
 after(() => rmSync(root, { recursive: true, force: true }));
 process.env.DOCENT_DATA_DIR = root;
 process.env.DOCENT_REPOS_ROOT = repos;
-const { COLOR, folderFor, ownPr, parseTrees, pickFolder, spaceName, worktreeDir } = await import('../server/workspace.ts');
+const { COLOR, folderFor, folderOf, ownPr, parseTrees, pickFolder, spaceName, worktreeDir } = await import('../server/workspace.ts');
 const { pickWorkspace } = await import('../server/cmux.ts');
 
 const item = (x: Partial<Item>): Item => ({ key: 'ADC-7', type: 'task', title: 'app: add it', status: 'Open', column: 'todo', closed: false, parent: null, feature: null, assignee: null, mine: true, repo: 'app', url: '', ...x });
@@ -76,7 +76,10 @@ test('Docent adds a worktree beside the clone, and finds it again', async () => 
   git(clone, 'checkout', '--quiet', 'main'); git(clone, 'branch', '--quiet', '-D', 'feat/it');
 
   // No PR yet: the folder starts at the newest main with no branch, and your clone stays on its own.
+  assert.deepEqual(await folderOf(item({ key: 'ADC-8' }), null), { dir: path.join(repos, 'app-ADC-8'), made: false });
+  assert.equal(existsSync(path.join(repos, 'app-ADC-8')), false);
   const plain = await folderFor(item({ key: 'ADC-8' }), null);
+  assert.deepEqual(await folderOf(item({ key: 'ADC-8' }), null), { dir: plain, made: true });
   assert.equal(plain, path.join(repos, 'app-ADC-8'));
   assert.equal(git(plain, 'rev-parse', 'HEAD'), git(clone, 'rev-parse', 'origin/main'));
   assert.equal(git(plain, 'branch', '--show-current'), '');
@@ -90,7 +93,9 @@ test('Docent adds a worktree beside the clone, and finds it again', async () => 
   assert.equal(git(own, 'rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/feat/it');
   // Another item whose PR uses that branch gets the folder that already has it.
   assert.equal(await folderFor(item({ key: 'ADC-9' }), pr({})), own);
+  assert.deepEqual(await folderOf(item({ key: 'ADC-9' }), pr({})), { dir: own, made: true });
   assert.equal(existsSync(path.join(repos, 'app-ADC-9')), false);
   // An item with no repository works in the Home Repo.
   assert.equal(await folderFor(item({ repo: null }), null), repos);
+  assert.deepEqual(await folderOf(item({ repo: null }), null), { dir: repos, made: true });
 });

@@ -18,7 +18,8 @@ const git = async (cwd: string, ...args: string[]) => (await run('git', args, { 
 export const COLOR: Record<ItemType, string> = { story: 'Green', task: 'Blue', bug: 'Red', feature: 'Purple' };
 /** The reviews that can run in an item's workspace. */
 const REVIEWS = ['verify-diff', 'review-branch'];
-export const ACTIONS = ['open', 'claude', ...REVIEWS];
+/** "shell" opens a plain terminal tab in the item's folder. */
+export const ACTIONS = ['open', 'shell', 'claude', ...REVIEWS];
 
 const short = (t: string): string => (t.length > 38 ? `${t.slice(0, 37).trimEnd()}…` : t);
 /** The name of an item's workspace: its key, then its repository or the start of its title. */
@@ -46,13 +47,19 @@ export function pickFolder(trees: Tree[], own: string, branch: string | null): s
 export const ownPr = (item: Item, prs: Pr[]): Pr | null =>
   prs.find((p) => p.ticket === item.key && p.mine && (p.state === 'open' || p.state === 'draft') && p.repo === item.repo) ?? null;
 
-/** Returns the folder for an item, and makes its worktree when there is none. An item with no repository works in the Home Repo. */
-export async function folderFor(item: Item, pr: Pr | null): Promise<string> {
+/** The folder that an item's work is in, or the folder that Docent will make for it. This makes nothing. An item with no repository works in the Home Repo. */
+export async function folderOf(item: Item, pr: Pr | null): Promise<{ dir: string; made: boolean }> {
   const own = worktreeDir(item);
-  if (!item.repo || !own) return config.reposRoot;
-  const clone = path.join(config.reposRoot, item.repo);
-  const found = pickFolder(parseTrees(await git(clone, 'worktree', 'list', '--porcelain')), own, pr?.branch ?? null);
-  if (found && existsSync(found)) return found;
+  if (!item.repo || !own) return { dir: config.reposRoot, made: true };
+  const found = pickFolder(parseTrees(await git(path.join(config.reposRoot, item.repo), 'worktree', 'list', '--porcelain')), own, pr?.branch ?? null);
+  return found && existsSync(found) ? { dir: found, made: true } : { dir: own, made: false };
+}
+
+/** Returns the folder for an item, and makes its worktree when there is none. */
+export async function folderFor(item: Item, pr: Pr | null): Promise<string> {
+  const { dir: own, made } = await folderOf(item, pr);
+  if (made) return own;
+  const clone = path.join(config.reposRoot, item.repo!);
   if (existsSync(own)) throw new Error(`${own} exists, but it is not a worktree of ${item.repo}. Move it away first.`);
   await git(clone, 'worktree', 'prune');
   if (pr) {
@@ -88,6 +95,7 @@ const BRIEF = (i: Item) => `Read Jira ticket ${i.key}, its parent and its childr
 
 /**
  * Shows an item's workspace in cmux, and makes it when there is none. "claude" and the reviews open a new tab with a new Claude session.
+ * "shell" opens a new tab with a plain terminal in the item's folder.
  * A Story opens as one workspace. A Dev Task goes into the group of its Story, which cmux makes at that time. Returns a message for the user.
  */
 export async function openItem(key: string, action: string, force: boolean): Promise<{ note: string }> {
@@ -99,12 +107,13 @@ export async function openItem(key: string, action: string, force: boolean): Pro
   try {
     const review = REVIEWS.includes(action), pr = ownPr(item, await prsByTicket([key]).catch(() => []));
     if (review && !pr) throw new Error('This item has no open PR of yours to review.');
-    if (action !== 'open') checkLimit(force);
+    const claude = review || action === 'claude';
+    if (claude) checkLimit(force);
     const all = await allWorkspaces(), had = find(all, item);
     const dir = await folderFor(item, pr);
-    const start = action === 'open' ? null : launch(config.claude, review ? commandFor(pr!, action) : BRIEF(item));
-    const said = review ? `Started ${action} in cmux.` : action === 'claude' ? 'Started Claude in cmux.' : had ? 'Switched to the workspace in cmux.' : `Opened ${spaceName(item)} in cmux.`;
-    if (had) { if (start) await tab(had.id, dir, start); await select(had.id, had.window ?? null); return { note: said }; }
+    const start = !claude ? null : launch(config.claude, review ? commandFor(pr!, action) : BRIEF(item));
+    const said = review ? `Started ${action} in cmux.` : action === 'claude' ? 'Started Claude in cmux.' : had ? (action === 'shell' ? 'Opened a terminal in the workspace in cmux.' : 'Switched to the workspace in cmux.') : `Opened ${spaceName(item)} in cmux.`;
+    if (had) { if (action !== 'open') await tab(had.id, dir, start); await select(had.id, had.window ?? null); return { note: said }; }
     const name = spaceName(item), story = item.parent ? findItem(item.parent) : undefined;
     // A Story opens as a plain workspace. It becomes the head of a group when the first of its Dev Tasks opens.
     let into = null;
