@@ -7,7 +7,9 @@ const home = os.homedir();
 export const config = {
   port: Number(process.env.DOCENT_PORT ?? 4400),
   owner: process.env.DOCENT_OWNER ?? 'AdCellerant',
-  /** Your own clones. Docent copies from them to save a download, and never changes them. */
+  /** The Jira site that the Sprint board reads. */
+  jira: process.env.DOCENT_JIRA ?? 'adcellerant.atlassian.net',
+  /** Your own clones, and the Home Repo that holds them. Docent copies from them for reviews. For a Jira item it adds a worktree beside the clone. */
   reposRoot: process.env.DOCENT_REPOS_ROOT ?? path.join(home, 'Adcellerant'),
   dataDir: process.env.DOCENT_DATA_DIR ?? path.join(home, '.docent'),
   claude: process.env.DOCENT_CLAUDE ?? path.join(home, '.local/bin/claude'),

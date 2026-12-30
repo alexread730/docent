@@ -150,6 +150,21 @@ export async function searchPrs(text: string): Promise<Pr[]> {
   return d.search.nodes.map((n) => toPr(n, 'opened', load<string>('me') ?? ''));
 }
 
+const byTicket = new Map<string, { at: number; prs: Pr[] }>();
+/** The PRs whose title names one of the Jira keys. The lists already hold most; GitHub is asked for the keys they miss, at most once a minute. */
+export async function prsByTicket(keys: string[]): Promise<Pr[]> {
+  const known = allPrs().filter((p) => p.ticket && keys.includes(p.ticket)), have = new Set(known.map((p) => p.ticket));
+  const due = keys.filter((k) => /^[A-Z][A-Z0-9]+-\d+$/.test(k) && !have.has(k) && Date.now() - (byTicket.get(k)?.at ?? 0) > 60_000);
+  if (due.length) {
+    const d = await graphql<Record<string, { nodes: Node[] }>>(
+      `query { ${due.map((k, i) => `k${i}: search(type: ISSUE, first: 10, query: "org:${config.owner} is:pr in:title ${k}") { nodes { ...F ... on PullRequest { ${DECISION} } } }`).join(' ')} } ${FIELDS}`, {});
+    const me = load<string>('me') ?? '';
+    due.forEach((k, i) => byTicket.set(k, { at: Date.now(), prs: (d[`k${i}`]?.nodes ?? []).filter((n) => n?.number).map((n) => toPr(n, 'opened', me)).filter((p) => p.ticket === k) }));
+  }
+  const ids = new Set(known.map((p) => p.id));
+  return [...known, ...keys.flatMap((k) => (have.has(k) ? [] : byTicket.get(k)?.prs ?? [])).filter((p) => !ids.has(p.id) && ids.add(p.id))];
+}
+
 const busy = new Map<string, Promise<DiffFile[]>>();
 /** The PR's files, from the local cache when its head commit has not changed. */
 export function files(pr: Pr): Promise<DiffFile[]> {

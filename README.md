@@ -1,13 +1,13 @@
 # Docent
 
-A local web app that walks you through pull requests like a code tour. It is for one person, on one Mac.
+A local web app that shows your Jira sprint with its pull requests, and walks you through each pull request like a code tour. It is for one person, on one Mac.
 
 ```bash
 pnpm install
 pnpm start   # http://localhost:4400
 ```
 
-It needs Node 24, `gh` signed in, and Claude Code signed in.
+It needs Node 24, `gh` signed in, and Claude Code signed in. The Sprint board also needs a [Jira token](docs/how-it-works.md#sprint).
 
 `pnpm app` opens Docent as a Mac app with its own window. See [the app](docs/how-it-works.md#the-app).
 

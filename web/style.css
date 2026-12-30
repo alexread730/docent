@@ -297,3 +297,38 @@ header .m{font-size:12.5px;color:var(--mute);display:flex;gap:10px;white-space:n
 .mk.running::before{animation:pulse 1.2s ease-in-out infinite}.mk.needs::before{background:var(--mark)}
 .card .end{margin-left:auto}.row .end,.card .end{display:flex;align-items:center;gap:8px;min-width:0}#rvs:empty{display:none}
 #path .status .start{background:var(--mark);color:var(--mark-ink);font-weight:600;text-decoration:none;height:28px;padding:0 12px;border-radius:8px}#path .status .start:hover{opacity:.88}
+
+/* sprint */
+.ty{display:inline-block;width:16px;height:16px;margin-right:6px;font:700 10px/16px -apple-system,sans-serif;text-align:center;color:var(--mark-ink);border-radius:3px;vertical-align:-2px;flex:none}
+.ty.story{background:var(--add)}.ty.task{background:var(--kw)}.ty.bug{background:var(--del);border-radius:50%}.ty.feature{background:var(--merged)}
+.tag.doing{color:var(--kw);background:#17243a}
+#board.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.card .ft{display:inline-block;margin-top:8px;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:4px;color:var(--merged);background:var(--merged-b)}
+.card.shut,tr.shut{opacity:.5}
+.card .who,.m .who{display:inline-flex;align-items:center}
+.card .live{margin:0}.card .live:not(:empty){margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--line);font-size:12px;color:var(--ink);white-space:nowrap}
+.chip i,.st i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--kw);margin-right:2px}
+.par{display:flex;gap:6px;width:100%;padding:10px 4px 6px;font-size:12px;color:var(--mute)}.par b{color:var(--ink);font-weight:600;white-space:nowrap}.par span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.par:hover span{color:var(--ink)}
+.none,.no{color:var(--mute)}.none{padding:8px 4px}
+.setup{max-width:640px;margin:40px 24px;padding:20px 22px;border:1px solid var(--line);border-radius:12px;background:var(--raise)}
+.setup h2{font-size:17px;font-weight:640;margin-bottom:6px}.setup ol{padding-left:20px;display:grid;gap:8px}.setup a{color:var(--kw)}
+.setup pre{font:12px/1.5 var(--mono);background:var(--bg);padding:10px 12px;border-radius:8px;overflow-x:auto;margin:6px 0 0;user-select:all}
+.jnote{margin:0 24px 8px;padding:8px 12px;border-radius:8px;background:var(--mark-soft);font-size:13px}
+.row small .ty{width:14px;height:14px;line-height:14px;font-size:9px}
+#item{padding:8px 24px 80px;max-width:1180px}
+#item h3{font-size:14px;font-weight:620;margin:28px 0 8px}#item h3 span{color:var(--mute);font-weight:500;margin-left:8px}
+#item .cols{display:flex;flex-wrap:wrap;gap:24px 40px;border-top:1px solid var(--line);padding-top:4px}
+#item .cols>section{flex:2 1 380px;min-width:0}#item .cols>.box{flex:1 1 300px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 16px 14px;margin-top:20px;align-self:flex-start}
+#item .md{max-width:72ch}#item .md .li{position:relative;padding-left:16px}#item .md .li::before{content:"•";position:absolute;left:2px;color:var(--mute)}
+#item details{margin-top:14px}#item summary{cursor:pointer;color:var(--mute);font-weight:550;margin-bottom:8px}
+.box h3{margin-top:14px!important}.box .dir{font:12px var(--mono);color:var(--mute);margin-top:4px}.box .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.box .hint{font-size:12.5px;color:var(--mute);margin-top:12px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.tw table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:13.5px}
+.tw th,.tw td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tw thead th{font-size:12px;font-weight:600;color:var(--mute)}.tw tbody th{font-weight:400}.tw tbody th small{display:block;font-size:12px;color:var(--mute)}
+.tw tbody tr{cursor:pointer}.tw tbody tr:hover{background:var(--hover)}.tw tbody tr:last-child>*{border-bottom:0}
+.tw td .mk{vertical-align:-3px;margin-right:4px}
+@media (max-width:900px){#board.four{grid-template-columns:repeat(4,minmax(250px,1fr));overflow-x:auto}#item{padding:8px 16px 80px}}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.row small .ty{vertical-align:-2px}

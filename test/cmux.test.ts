@@ -10,7 +10,7 @@ import type { Pr } from '../server/types.ts';
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "docent-cmux it's-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 process.env.DOCENT_DATA_DIR = root;
-const { folder, pickGroup, pickWorkspace, quote, sessionState } = await import('../server/cmux.ts');
+const { folder, nameOf, pickGroup, pickWorkspace, quote, sessionState } = await import('../server/cmux.ts');
 const { guard, launch, openInCmux, withHook } = await import('../server/terminal.ts');
 
 const pr = { id: 'app#3', repo: 'app', n: 3, mine: true, state: 'open' } as Pr;
@@ -18,9 +18,9 @@ const space = (id: string, title: string, dir: string | null, custom: string | n
 
 test('a workspace is found by its name, then by its folder', () => {
   const renamed = space('b', 'x', folder(pr), 'My review');
-  assert.equal(pickWorkspace([renamed, space('a', 'app 3', null)], pr)?.id, 'a');
-  assert.equal(pickWorkspace([space('c', 'app 33', null), renamed], pr)?.id, 'b');
-  assert.equal(pickWorkspace([space('c', 'app 33', `${folder(pr)}3`)], pr), null);
+  assert.equal(pickWorkspace([renamed, space('a', 'app 3', null)], nameOf(pr), folder(pr))?.id, 'a');
+  assert.equal(pickWorkspace([space('c', 'app 33', null), renamed], nameOf(pr), folder(pr))?.id, 'b');
+  assert.equal(pickWorkspace([space('c', 'app 33', `${folder(pr)}3`)], nameOf(pr), folder(pr)), null);
 });
 
 test('the PRs group is found by its exact name', () => {

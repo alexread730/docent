@@ -7,13 +7,14 @@
 <title>Docent</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23131519'/%3E%3Crect x='3' y='6' width='10' height='5' rx='1' fill='%23f5cf4b' transform='rotate(-8 8 8)'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
-<link rel="modulepreload" href="/lib.js"><link rel="modulepreload" href="/code.js"><link rel="modulepreload" href="/flow.js"><link rel="modulepreload" href="/review.js">
+<link rel="modulepreload" href="/lib.js"><link rel="modulepreload" href="/code.js"><link rel="modulepreload" href="/flow.js"><link rel="modulepreload" href="/review.js"><link rel="modulepreload" href="/sprint.js">
 </head>
 <body>
 <aside id="side" aria-label="Pull requests">
   <div class="brand"><i></i>Docent</div>
-  <div class="find"><input id="q" aria-label="Find a PR or paste a link" placeholder="Find, or paste a PR link" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
-  <button class="nav" id="toBoard"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2" width="3.4" height="12" rx="1"/><rect x="6.4" y="2" width="3.4" height="8" rx="1"/><rect x="11" y="2" width="3.4" height="5" rx="1"/></svg>Board</button>
+  <div class="find"><input id="q" aria-label="Find an item or a PR, or paste a PR link" placeholder="Find, or paste a PR link" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
+  <button class="nav" id="toSprint"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2" width="2.6" height="12" rx="1"/><rect x="5.3" y="2" width="2.6" height="7" rx="1"/><rect x="8.8" y="2" width="2.6" height="10" rx="1"/><rect x="12.3" y="2" width="2.6" height="5" rx="1"/></svg>Sprint</button>
+  <button class="nav" id="toBoard"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2" width="3.4" height="12" rx="1"/><rect x="6.4" y="2" width="3.4" height="8" rx="1"/><rect x="11" y="2" width="3.4" height="5" rx="1"/></svg>PRs</button>
   <div id="lists"></div>
   <button id="use" aria-haspopup="true"></button>
 </aside>

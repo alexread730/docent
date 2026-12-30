@@ -3,13 +3,16 @@ import { drawFindings, drawTour, layout, showFinding, showLine, showStop, stops 
 import { drawFlow, step } from '/flow.js';
 import { close, cmuxMenu, dot, dots, isOpen, menu, panel } from '/review.js';
 import { reviews, warm } from '/reviewed.js';
+import { badge, init, itemByKey, itemHead, itemMenu, itemPage, sprintBoard } from '/sprint.js';
 
 Object.assign(S, JSON.parse($('#boot').textContent));
 const WEEK = 7 * 864e5;
+/** True while a PR is on screen, as its tour or its data flow. */
+const onPr = () => S.view === 'tour' || S.view === 'flow';
 
 /* ---------- sidebar ---------- */
 const LINK = /^(?:https?:\/\/)?github\.com\/adcellerant\/([\w.-]+)\/pull\/(\d+)/i;
-const row = (p) => { const on = S.view !== 'board' && p.id === S.pr; return `<button class="row ${on ? 'on' : ''}" data-pr="${p.id}" ${on ? 'aria-current="page"' : ''}><b>${esc(p.title)}</b><span class="tag ${p.state}">${cap(p.state)}</span><small>${esc(p.repo)} ${p.n}${p.mine || p.bot ? '' : ` · ${esc(p.author)}`}</small><span class="end">${dot(p.id)}${status(p)}</span></button>`; };
+const row = (p) => { const on = onPr() && p.id === S.pr; return `<button class="row ${on ? 'on' : ''}" data-pr="${p.id}" ${on ? 'aria-current="page"' : ''}><b>${esc(p.title)}</b><span class="tag ${p.state}">${cap(p.state)}</span><small>${esc(p.repo)} ${p.n}${p.mine || p.bot ? '' : ` · ${esc(p.author)}`}</small><span class="end">${dot(p.id)}${status(p)}</span></button>`; };
 let found = null;
 function lists() {
   const q = $('#q').value.trim().toLowerCase(), hit = (p) => !q || `${p.title} ${p.id} ${p.repo} ${p.n} ${p.ticket ?? ''} ${p.author}`.toLowerCase().includes(q);
@@ -18,21 +21,27 @@ function lists() {
     const open = !shut || S.open[g] || q;
     return (shut ? `<button class="gh" data-g="${g}" aria-expanded="${!!open}"><span>${open ? '▾' : '▸'} ${name}</span><span>${items.length}</span></button>` : `<div class="gh"><span>${name}</span><span>${items.length}</span></div>`) + (open ? items.map(row).join('') : '');
   };
+  // Your open items come first: they are what the PRs below belong to.
+  const mine = S.items.filter((i) => i.mine && i.type !== 'feature' && i.column !== 'done' && (!q || `${i.title} ${i.key}`.toLowerCase().includes(q)));
+  const sprint = mine.length ? `<div class="gh"><span>Sprint</span><span>${mine.length}</span></div>${mine.map((i) => { const on = S.view === 'item' && i.key === S.item; return `<button class="row ${on ? 'on' : ''}" data-item="${esc(i.key)}" ${on ? 'aria-current="page"' : ''}><b>${esc(i.title)}</b><small>${badge(i)}${esc(i.key)} · ${esc(i.status)}</small></button>`; }).join('')}` : '';
   const top = $('#lists').scrollTop;
-  $('#lists').innerHTML = (S.problem ? `<div class="row" style="color:var(--str)">${esc(S.problem)}</div>` : '') + grp('Needs your review', 'review') + grp('Renovate', 'bots', true) + grp('Yours', 'mine') + grp('Reviewed', 'reviewed', true) + grp('Opened by link', 'opened', true) + grp('Archive', 'archive', true) +
+  $('#lists').innerHTML = (S.problem ? `<div class="row" style="color:var(--str)">${esc(S.problem)}</div>` : '') + sprint + grp('Needs your review', 'review') + grp('Renovate', 'bots', true) + grp('Yours', 'mine') + grp('Reviewed', 'reviewed', true) + grp('Opened by link', 'opened', true) + grp('Archive', 'archive', true) +
     (q.length > 2 && !LINK.test(q) ? found?.q === q ? `<div class="gh"><span>Across AdCellerant</span><span>${found.prs.length}</span></div>${found.prs.map(row).join('')}` : '<button class="nav" id="wide">Search all of AdCellerant</button>' : '');
   $('#lists').scrollTop = top;
-  $('#toBoard').classList.toggle('on', S.view === 'board');
+  $('#toBoard').classList.toggle('on', S.view === 'board'); $('#toSprint').classList.toggle('on', S.view === 'sprint');
 }
 async function wide() { const q = $('#q').value.trim().toLowerCase(); try { found = { q, prs: await call('search', { text: q }) }; lists(); } catch (e) { oops(e); } }
 async function byLink(repo, n) { try { const p = await call('open', { repo, n: +n }); if (!prById(p.id)) S.prs.push(p); S.open.opened = true; $('#q').value = ''; open(p.id); } catch (e) { oops(e); } }
 $('#q').oninput = () => { const m = LINK.exec($('#q').value.trim()); if (m) return void byLink(m[1], m[2]); lists(); };
 $('#q').onkeydown = (e) => { if (e.key !== 'Enter') return; const first = $('#lists .row[data-pr]'); if (first) pick(first.dataset.pr); else if ($('#wide')) void wide(); };
 const pick = (id) => { if (prById(id)) return open(id); const [repo, n] = id.split('#'); void byLink(repo, n); };
-$('#lists').onclick = (e) => { const g = e.target.closest('[data-g]'), p = e.target.closest('[data-pr]'); if (g) { S.open[g.dataset.g] = !S.open[g.dataset.g]; lists(); } else if (p) pick(p.dataset.pr); else if (e.target.closest('#wide')) void wide(); };
+$('#lists').onclick = (e) => { const g = e.target.closest('[data-g]'), p = e.target.closest('[data-pr]'), i = e.target.closest('[data-item]'); if (i) openItem(i.dataset.item); else if (g) { S.open[g.dataset.g] = !S.open[g.dataset.g]; lists(); } else if (p) pick(p.dataset.pr); else if (e.target.closest('#wide')) void wide(); };
 // The pointer rests on a PR before the click lands, which is enough time to load it.
 document.addEventListener('mouseover', (e) => { const p = e.target.closest?.('[data-pr]'); if (p && prById(p.dataset.pr) && !S.data.has(p.dataset.pr)) void get(p.dataset.pr).catch(() => {}); });
-$('#toBoard').onclick = () => { S.view = 'board'; side(false); history.pushState(null, '', '/'); render(); };
+$('#toBoard').onclick = () => { S.view = 'board'; side(false); history.pushState(null, '', '/prs'); render(); };
+$('#toSprint').onclick = () => { S.view = 'sprint'; side(false); history.pushState(null, '', '/'); render(); };
+/** Opens the page of a Jira item. */
+function openItem(key, push = true) { S.view = 'item'; S.item = key; side(false); if (push) history.pushState(null, '', `/item/${key}`); render(); }
 function side(on) { $('#side').classList.toggle('show', on); $('#scrim')?.remove(); if (on) { const s = el('<div id="scrim"></div>'); s.onclick = () => side(false); document.body.append(s); } }
 
 /* ---------- usage ---------- */
@@ -61,7 +70,7 @@ function open(id, push = true) {
   const hit = S.data.get(id);
   if (hit && hit.pr.head === prById(id)?.head) return render();
   frame(); $('#view').innerHTML = ''; path();
-  get(id).then((d) => { if (S.pr === id && S.view !== 'board') render(); }).catch((e) => { if (S.pr === id) $('#view').innerHTML = `<div class="empty"><h2>This PR did not load</h2><p>${esc(e.message)}</p></div>`; });
+  get(id).then((d) => { if (S.pr === id && onPr()) render(); }).catch((e) => { if (S.pr === id) $('#view').innerHTML = `<div class="empty"><h2>This PR did not load</h2><p>${esc(e.message)}</p></div>`; });
 }
 /** Makes the tour when the user asks for it. It costs tokens, so opening a PR never starts one. */
 async function makeTour(d) {
@@ -69,7 +78,7 @@ async function makeTour(d) {
   S.making.add(id); S.tourError.delete(id + d.pr.head); if (S.pr === id) path();
   try { d.tour = await call('tour', { id }); } catch (e) { S.tourError.set(id + d.pr.head, e.message); }
   S.making.delete(id);
-  if (S.pr !== id || S.data.get(id) !== d || S.view === 'board') return;
+  if (S.pr !== id || S.data.get(id) !== d || !onPr()) return;
   // Someone already reading or asking keeps their place. They switch when ready.
   if (d.tour && $('#view').scrollTop < 80 && !d.notes.length && !$('.note')) render(true); else { frame(); path(); }
 }
@@ -104,12 +113,15 @@ function openPast(r) { S.report = r.report ? r.id : null; pick(r.id); }
 
 /* ---------- frame ---------- */
 function frame() {
-  const p = prById(S.pr), b = S.view === 'board', d = S.data.get(S.pr), burger = '<button id="burger" aria-label="Show pull requests">☰</button>';
-  document.title = b || !p ? 'Docent' : `${p.title} · Docent`;
-  $('#head').innerHTML = b || !p ? `${burger}<div class="t"><h1>Board</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>${PAST}` :
-    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}${p.mine && (p.state === 'open' || p.state === 'draft') ? `<a href="#" id="branch" title="Open a terminal on this branch in cmux" style="color:inherit">${esc(p.branch)}</a>` : `<span>${esc(p.branch)}</span>`}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
+  const it = S.view === 'item' ? itemByKey(S.item) : null, p = onPr() ? prById(S.pr) : null, b = S.view === 'board', d = S.data.get(S.pr), burger = '<button id="burger" aria-label="Show pull requests">☰</button>';
+  document.title = it ? `${it.key} · Docent` : p ? `${p.title} · Docent` : 'Docent';
+  const linked = p?.ticket ? itemByKey(p.ticket) : null;
+  $('#head').innerHTML = it ? burger + itemHead(it) : S.view === 'sprint' || S.view === 'item' ? `${burger}<div class="t"><h1>Sprint</h1><div class="m">Your items in the open sprint, and every Dev Task under your Stories. Jira moves the cards.</div></div>` :
+    b || !p ? `${burger}<div class="t"><h1>PRs</h1><div class="m">Yours and the ones waiting for you. GitHub moves the cards.</div></div>${PAST}` :
+    `${burger}<div class="t"><h1>${esc(p.title)}</h1><div class="m"><span class="tag ${p.state}" style="margin:0">${cap(p.state)}</span><span id="rvs">${status(p, true)}</span><a href="${esc(p.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.repo)} ${p.n}</a>${linked ? `<a href="/item/${esc(linked.key)}" data-go="${esc(linked.key)}" title="${esc(linked.title)}" style="color:inherit">${badge(linked)}${esc(linked.key)}</a>` : p.ticket ? `<a href="https://adcellerant.atlassian.net/browse/${esc(p.ticket)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(p.ticket)}</a>` : ''}${p.mine && (p.state === 'open' || p.state === 'draft') ? `<a href="#" id="branch" title="Open a terminal on this branch in cmux" style="color:inherit">${esc(p.branch)}</a>` : `<span>${esc(p.branch)}</span>`}<span>${p.mine ? 'Yours' : esc(p.author)}</span><span class="a">+${p.add.toLocaleString()}</span><span class="d">−${p.del.toLocaleString()}</span></div></div>
      ${p.mine ? '' : PAST}${fixBox(p)}${d?.tour?.flow ? `<div class="seg"><button data-v="tour" aria-pressed="${S.view === 'tour'}">Tour</button><button data-v="flow" aria-pressed="${S.view === 'flow'}">Data flow</button></div>` : ''}<button class="btn ${p.state === 'merged' ? 'q' : ''}" id="rev" aria-haspopup="true">Review</button>${p.mine && (p.state === 'open' || p.state === 'draft') ? '<button class="btn q" id="cmux" aria-haspopup="true">cmux</button>' : ''}${p.state === 'merged' ? '<button class="btn" id="retro" title="Opens a new session in the Claude app">Retro</button>' : ''}`;
   $('#burger').onclick = () => side(true);
+  $$('#head [data-go]').forEach((a) => (a.onclick = (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openItem(a.dataset.go); }));
   // The list starts loading when the pointer arrives, so it is ready at the click.
   if ($('#past')) { $('#past').onclick = () => void reviews(b ? null : S.pr, openPast); $('#past').onpointerenter = () => void warm().catch(() => {}); }
   $$('.seg button').forEach((x) => (x.onclick = () => { S.view = x.dataset.v; render(); }));
@@ -120,7 +132,8 @@ function frame() {
   };
   if ($('#rev')) $('#rev').onclick = () => { if (!d) return; menu(p, d.run, (r) => (d.run = r)); panel.see = see; };
   if ($('#branch')) $('#branch').onclick = (e) => { e.preventDefault(); void ask('Opening cmux. The first time can take a minute.'); call('cmux/open', { id: p.id, skill: 'terminal' }).then((r) => ask(r.note)).catch(oops); };
-  if ($('#cmux')) $('#cmux').onclick = () => { if (d) void cmuxMenu(p).catch(oops); };
+  // A PR in its item's repository is worked on in that item's workspace. Another PR that names the ticket keeps its own.
+  if ($('#cmux')) $('#cmux').onclick = () => { if (linked && linked.repo === p.repo) itemMenu(linked); else if (d) void cmuxMenu(p).catch(oops); };
   lists();
 }
 let drawn = null;
@@ -139,9 +152,11 @@ function see(x) { if (S.view !== 'tour') { S.view = 'tour'; render(true); } lock
 
 function render(keepPanel) {
   if (!keepPanel) close();
-  if (S.view !== 'board' && !S.data.has(S.pr)) return open(S.pr, false);
+  if (onPr() && !S.data.has(S.pr)) return open(S.pr, false);
   const v = $('#view'), d = S.data.get(S.pr);
   frame();
+  if (S.view === 'sprint') { drawn = null; path(); v.scrollTop = 0; return sprintBoard(v); }
+  if (S.view === 'item') { drawn = null; path(); return itemPage(v, S.item); }
   if (S.view === 'board') { drawn = null; path(); return board(v); }
   if (S.view === 'flow' && d.tour?.flow) { drawn = null; path(); v.scrollTop = 0; return drawFlow(v, d, (s) => { S.view = 'tour'; const i = d.tour.stops.findIndex((x) => x.path === s.path && s.line >= x.start - 7 && s.line <= x.end + 7); S.stop = Math.max(0, i); render(); requestAnimationFrame(() => { lock(); showLine(s.path, s.line); }); }); }
   S.view = 'tour'; drawn = d.tour; drawTour(v, d); path();
@@ -175,7 +190,10 @@ function board(v) {
 
 /* ---------- live updates ---------- */
 const es = new EventSource('/api/events'), on = (t, f) => es.addEventListener(t, (e) => f(JSON.parse(e.data)));
-on('prs', (prs) => { S.prs = prs; S.problem = null; lists(); if (S.view === 'board') { const t = $('#view').scrollTop; board($('#view')); $('#view').scrollTop = t; } else { const p = prById(S.pr), d = S.data.get(S.pr); if (p && $('#rvs')) $('#rvs').innerHTML = status(p, true); if (p && d && d.pr.head !== p.head && S.view === 'tour') { drawn = null; path(); } } });
+/** Draws the Sprint board or the item page again, and keeps the place on the page. */
+function again() { const v = $('#view'), t = v.scrollTop; if (S.view === 'sprint') { sprintBoard(v); v.scrollTop = t; } else if (S.view === 'item') itemPage(v, S.item, true); }
+on('items', ({ items, jira }) => { S.items = items; S.jira = jira; if (S.view === 'item') frame(); else lists(); again(); });
+on('prs', (prs) => { S.prs = prs; S.problem = null; lists(); if (S.view === 'board') { const t = $('#view').scrollTop; board($('#view')); $('#view').scrollTop = t; } else if (!onPr()) again(); else { const p = prById(S.pr), d = S.data.get(S.pr); if (p && $('#rvs')) $('#rvs').innerHTML = status(p, true); if (p && d && d.pr.head !== p.head && S.view === 'tour') { drawn = null; path(); } } });
 on('auto', fixes);
 on('marks', (m) => { S.marks = m; dots(); });
 on('mark', ({ pr, mark }) => { if (mark) S.marks[pr] = mark; else delete S.marks[pr]; dots(pr); });
@@ -185,7 +203,7 @@ on('usage', (u) => { S.usage = u; use(); });
 on('run', (r) => {
   const d = S.data.get(r.pr); if (!d) return;
   const sig = (x) => JSON.stringify([x?.findings ?? [], x?.fixing, x?.status]), before = sig(d.run); d.run = r;
-  if (S.pr !== r.pr || S.view === 'board') return;
+  if (S.pr !== r.pr || !onPr()) return;
   if (isOpen(r.pr)) panel(d.pr, r, see);
   if (S.view === 'tour' && sig(r) !== before) drawFindings();
 });
@@ -195,15 +213,18 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { close(); side(false); document.activeElement?.blur(); return; }
   if ((/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '/') { e.preventDefault(); if (innerWidth <= 900) side(true); $('#q').focus(); return; }
-  const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!n || S.view === 'board') return;
+  const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!n || !onPr()) return;
   if (S.view === 'flow') { e.preventDefault(); step(S.step + n); } else if (drawn) { e.preventDefault(); go(S.stop + n); }
 });
 document.addEventListener('mousedown', (e) => { if ($('.pop') && !e.target.closest('.pop,#rev,#cmux,#use,#past')) close(); });
 function route() {
   const m = /^\/([\w.-]+)\/(\d+)$/.exec(location.pathname);
-  if (!m) { S.view = 'board'; return render(); }
+  const item = /^\/item\/([A-Z][A-Z0-9]+-\d+)$/.exec(location.pathname);
+  if (item) return openItem(item[1], false);
+  if (!m) { S.view = location.pathname === '/prs' ? 'board' : 'sprint'; return render(); }
   const id = `${m[1]}#${m[2]}`; prById(id) ? open(id, false) : void byLink(m[1], m[2]);
 }
 addEventListener('popstate', route);
+init({ fixBox, pick, item: openItem });
 use(); route();
 window.docent = S;

@@ -54,3 +54,23 @@ export interface Terminal { ready: boolean; note: string; open: boolean; session
 export interface AutoFix { state: 'watching' | 'fixing' | 'you'; note: string }
 /** A coworker's PR that the user reviewed. "report" means that Docent still has its own review of it. */
 export interface Reviewed { id: string; repo: string; n: number; title: string; author: string; state: State; verdict: string; at: number; report: boolean }
+
+/** A Jira item's kind. A Dev Task is 'task'; a Feature is Jira's level above a Story. */
+export type ItemType = 'feature' | 'story' | 'task' | 'bug';
+/** The column of the Sprint board. */
+export type Column = 'todo' | 'doing' | 'accept' | 'done';
+export interface Item {
+  key: string; type: ItemType; title: string; status: string; column: Column;
+  /** True for Jira's Closed status: the work will not be done. */
+  closed: boolean;
+  /** The Story of a Dev Task. */
+  parent: string | null;
+  feature: { key: string; title: string } | null;
+  assignee: string | null; mine: boolean;
+  /** The repository that the title names, when you have a clone of it. */
+  repo: string | null; url: string;
+}
+/** One block of a Jira text: a heading, a paragraph, or a list item with its depth. */
+export interface Block { kind: 'h' | 'p' | 'li'; depth: number; text: string }
+/** Whether Docent can read Jira. The note says what is missing. */
+export interface JiraState { ready: boolean; setup: boolean; note: string }
