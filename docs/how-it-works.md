@@ -52,7 +52,7 @@ Click a card to open the item. The page shows its acceptance criteria and descri
 
 ### Items in cmux
 
-Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff` and `review-branch`, each in a new tab. The box shows the item's folder as a link. The link opens a new tab with a plain terminal in that folder. For a Dev Task, the tab goes into the open workspace of its Story, or else into its own workspace. With neither, the link makes the item's workspace. It also makes the worktree when there is none.
+Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff`, in a new tab. The box shows the item's folder as a link. The link opens a new tab with a plain terminal in that folder. For a Dev Task, the tab goes into the open workspace of its Story, or else into its own workspace. With neither, the link makes the item's workspace. It also makes the worktree when there is none.
 
 - Docent finds a workspace by the Jira key at the start of its name, so you can rename the rest.
 - The workspace has the color of its type: green, blue, red or purple.
@@ -99,7 +99,7 @@ Docent uses your Claude plan. It removes API keys from Claude's environment, so 
 
 ## Reviews in cmux
 
-The cmux button shows on your own open and draft PRs. It runs `verify-diff` or `review-branch` in a [cmux](https://cmux.com) terminal instead of the panel.
+The cmux button shows on your own open and draft PRs. It runs `verify-diff` in a [cmux](https://cmux.com) terminal instead of the panel.
 
 - Start Docent from a cmux tab: run `pnpm start` there. cmux takes commands only from programs that it started. Quitting cmux also stops Docent and Auto-fix.
 - Each PR gets one workspace, named after the repository and the PR number.

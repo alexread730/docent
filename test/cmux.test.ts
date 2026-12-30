@@ -81,8 +81,8 @@ test('the installed hook runs, blocks when it fails, and stays out of git', asyn
   await assert.rejects(guard(pr, dir), /its own/);
 });
 
-test('cmux is only for your own open PRs and the two reviews', async () => {
-  await assert.rejects(openInCmux({ ...pr, mine: false }, 'review-branch', false), /own open PRs/);
-  await assert.rejects(openInCmux({ ...pr, state: 'merged' }, 'review-branch', false), /own open PRs/);
+test('cmux is only for your own open PRs and verify-diff', async () => {
+  await assert.rejects(openInCmux({ ...pr, mine: false }, 'verify-diff', false), /own open PRs/);
+  await assert.rejects(openInCmux({ ...pr, state: 'merged' }, 'verify-diff', false), /own open PRs/);
   await assert.rejects(openInCmux(pr, 'pr-review', false), /does not run/);
 });

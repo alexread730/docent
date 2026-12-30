@@ -11,7 +11,7 @@ import { commandFor, isBusy, stop } from './review.ts';
 import type { Pr } from './types.ts';
 
 /** The reviews that can run in cmux. */
-const IN_CMUX = ['verify-diff', 'review-branch'];
+const IN_CMUX = ['verify-diff'];
 /** Asks for a plain shell on the PR's branch in place of a review. */
 export const SHELL = 'terminal';
 
