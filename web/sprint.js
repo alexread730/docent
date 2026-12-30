@@ -49,6 +49,11 @@ function actions(i) {
     ['claude', 'Start Claude', 'A new tab. Claude reads the ticket and waits for you.'],
     ...(own ? [['verify-diff', 'verify-diff', 'Check seven gates, then fix what fails.']] : [])];
 }
+/** The item's folder as a link that opens a terminal tab there. Before the server names the folder, it says where the folder goes. */
+function dirLink(i) {
+  const f = S.itemData.get(i.key)?.folder;
+  return f ? `<button class="link" data-act="shell" title="${f.made ? 'Open a terminal in this folder in cmux, in the workspace of its Story or its own' : 'Docent makes this worktree, then opens a terminal in it in cmux'}">${esc(f.dir)}</button>` : where(i);
+}
 const where = (i) => (i.repo ? `${esc(i.repo)}-${esc(i.key)} beside your clone, or the folder that already has the PR’s branch` : 'The Home Repo');
 function act(key, action) {
   void ask('Opening cmux. The first time can take a minute.');
@@ -57,7 +62,7 @@ function act(key, action) {
 /** The cmux box of an item page. */
 function box(i) {
   const s = S.spaces.open[i.key];
-  return `<h3>cmux</h3><p class="st">${!S.spaces.ready && S.spaces.note ? esc(S.spaces.note) : s ? `<i></i>Workspace open. ${s.session ? `${SESSION[s.session]}.` : ''}` : 'No workspace yet.'}</p><p class="dir">${where(i)}</p>
+  return `<h3>cmux</h3><p class="st">${!S.spaces.ready && S.spaces.note ? esc(S.spaces.note) : s ? `<i></i>Workspace open. ${s.session ? `${SESSION[s.session]}.` : ''}` : 'No workspace yet.'}</p><p class="dir">${dirLink(i)}</p>
     <div class="acts">${actions(i).map(([a, name, text], k) => `<button class="btn ${k ? 'q' : ''}" data-act="${a}" title="${esc(text)}">${name}</button>`).join('')}</div>
     <p class="hint">Each review and each Claude session opens a new tab. Sessions here follow your own Claude settings, without Docent’s review gate.</p>`;
 }
@@ -118,7 +123,7 @@ const prCell = (p) => `<button class="link" data-pr="${esc(p.id)}">${esc(p.repo)
 
 export function itemHead(i) {
   const parent = i.parent && itemByKey(i.parent);
-  return `<div class="t"><h1>${esc(i.title)}</h1><div class="m"><span class="who">${badge(i)}${typeName(i)}</span><a href="${esc(i.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(i.key)}</a>${statusTag(i)}${parent ? `<a href="/item/${esc(parent.key)}" data-go="${esc(parent.key)}" style="color:inherit">${esc(parent.key)} ${esc(parent.title)}</a>` : ''}${i.feature ? `<a href="/item/${esc(i.feature.key)}" data-go="${esc(i.feature.key)}" style="color:inherit">${esc(i.feature.title)}</a>` : ''}<span>${i.mine ? 'Yours' : esc(i.assignee ?? 'Unassigned')}</span></div></div><a class="btn q" href="${esc(i.url)}" target="_blank" rel="noreferrer">Jira</a>`;
+  return `<div class="t"><h1>${esc(i.title)}</h1><div class="m"><span class="who">${badge(i)}${typeName(i)}</span><a href="${esc(i.url)}" target="_blank" rel="noreferrer" style="color:inherit">${esc(i.key)}</a>${statusTag(i)}${parent ? `<span>Parent: <a href="/item/${esc(parent.key)}" data-go="${esc(parent.key)}" style="color:inherit">${esc(parent.key)} ${esc(parent.title)}</a></span>` : ''}${i.feature ? `<a href="/item/${esc(i.feature.key)}" data-go="${esc(i.feature.key)}" style="color:inherit">${esc(i.feature.title)}</a>` : ''}<span>${i.mine ? 'Yours' : esc(i.assignee ?? 'Unassigned')}</span></div></div><a class="btn q" href="${esc(i.url)}" target="_blank" rel="noreferrer">Jira</a>`;
 }
 export function itemPage(v, key, keep) {
   const i = itemByKey(key), top = v.scrollTop;
