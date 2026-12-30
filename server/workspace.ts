@@ -17,7 +17,7 @@ const git = async (cwd: string, ...args: string[]) => (await run('git', args, { 
 /** The color of an item's workspace in the cmux sidebar. */
 export const COLOR: Record<ItemType, string> = { story: 'Green', task: 'Blue', bug: 'Red', feature: 'Purple' };
 /** The reviews that can run in an item's workspace. */
-const REVIEWS = ['verify-diff', 'review-branch'];
+const REVIEWS = ['verify-diff'];
 export const ACTIONS = ['open', 'claude', ...REVIEWS];
 
 const short = (t: string): string => (t.length > 38 ? `${t.slice(0, 37).trimEnd()}…` : t);

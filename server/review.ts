@@ -9,7 +9,7 @@ import { checkLimit, track } from './guide.ts';
 import { decide, withFiles } from './policy.ts';
 import type { Approval, Decision, Finding, Mark, Pr, Run } from './types.ts';
 
-export const SKILLS = ['verify-diff', 'review-branch', 'mp-code-review', 'pr-review'] as const;
+export const SKILLS = ['verify-diff', 'mp-code-review', 'pr-review'] as const;
 
 /** Feeds user messages into a running session. */
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -146,7 +146,6 @@ When you report results, end that message with one fenced block tagged docent-fi
 
 const ARGS: Record<string, (pr: Pr, deep: boolean) => string> = {
   'verify-diff': (pr) => pr.url,
-  'review-branch': (pr) => `origin/${pr.base}`,
   'mp-code-review': (pr) => `origin/${pr.base}`,
   // The second, general code review is the costly half, so it runs only when asked for.
   'pr-review': (pr, deep) => pr.url + (deep ? '' : ' --no-code-review'),

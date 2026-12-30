@@ -45,6 +45,6 @@ If you change the gate, add the case to `test/policy.test.ts` first.
 
 ## Item workspaces
 
-A workspace that you open from a Jira item is your own working folder: a worktree of your clone, or the Home Repo. It is where you build, so Docent adds no check there. A session in it follows your own Claude settings and auto mode, like a session that you start by hand. This also holds for `verify-diff` and `review-branch` started from an item.
+A workspace that you open from a Jira item is your own working folder: a worktree of your clone, or the Home Repo. It is where you build, so Docent adds no check there. A session in it follows your own Claude settings and auto mode, like a session that you start by hand. This also holds for `verify-diff` started from an item.
 
 Docent adds the worktree to your clone and changes nothing else in it. Reviews in the panel, suggested edits and Auto-fix still use Docent's own copy of the PR, with the check.

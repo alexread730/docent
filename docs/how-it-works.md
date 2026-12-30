@@ -52,7 +52,7 @@ Click a card to open the item. The page shows its acceptance criteria and descri
 
 ### Items in cmux
 
-Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff` and `review-branch`, each in a new tab.
+Each item page has a cmux box. **Open workspace** makes one workspace for the item, or switches to it. **Start Claude** opens a new tab with a new Claude session that reads the ticket and waits for you. An item with an open PR of yours in its repository also offers `verify-diff`, in a new tab.
 
 - The workspace has the color of its type: green, blue, red or purple.
 - A Dev Task goes into the sidebar group of its Story. The first workspace of that group is the Story itself. A Bug, or a Story with no Dev Task open, stands alone.
@@ -98,7 +98,7 @@ Docent uses your Claude plan. It removes API keys from Claude's environment, so 
 
 ## Reviews in cmux
 
-The cmux button shows on your own open and draft PRs. It runs `verify-diff` or `review-branch` in a [cmux](https://cmux.com) terminal instead of the panel.
+The cmux button shows on your own open and draft PRs. It runs `verify-diff` in a [cmux](https://cmux.com) terminal instead of the panel.
 
 - Start Docent from a cmux tab: run `pnpm start` there. cmux takes commands only from programs that it started. Quitting cmux also stops Docent and Auto-fix.
 - Each PR gets one workspace, named after the repository and the PR number.

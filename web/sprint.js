@@ -47,7 +47,7 @@ function actions(i) {
   const own = S.prs.some((p) => p.ticket === i.key && p.mine && isOpen(p) && p.repo === i.repo), open = !!S.spaces.open[i.key];
   return [['open', open ? 'Go to workspace' : 'Open workspace', open ? 'Switch to it in cmux.' : i.repo ? 'A worktree of your clone, in its own folder.' : 'Opens in the Home Repo.'],
     ['claude', 'Start Claude', 'A new tab. Claude reads the ticket and waits for you.'],
-    ...(own ? [['verify-diff', 'verify-diff', 'Check seven gates, then fix what fails.'], ['review-branch', 'review-branch', 'Check every line against house rules.']] : [])];
+    ...(own ? [['verify-diff', 'verify-diff', 'Check seven gates, then fix what fails.']] : [])];
 }
 const where = (i) => (i.repo ? `${esc(i.repo)}-${esc(i.key)} beside your clone, or the folder that already has the PR’s branch` : 'The Home Repo');
 function act(key, action) {

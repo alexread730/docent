@@ -1,6 +1,6 @@
 import { $, $$, ask, base, busy, call, el, esc, level, md, oops, S, tok } from '/lib.js';
 
-const ABOUT = { 'verify-diff': ['Check seven gates, then fix what fails.', 'Check seven gates. Report only.'], 'review-branch': ['Check every line against house rules.'], 'mp-code-review': ['Standards and ticket, side by side.'], 'pr-review': ['Draft comments for you to approve.'] };
+const ABOUT = { 'verify-diff': ['Check seven gates, then fix what fails.', 'Check seven gates. Report only.'], 'mp-code-review': ['Standards and ticket, side by side.'], 'pr-review': ['Draft comments for you to approve.'] };
 const name = (s) => (s === 'auto-fix' ? 'Auto-fix' : s);
 const MARK = { running: 'in progress', waiting: 'is waiting for your approval', done: 'finished. You have not opened the report yet', failed: 'did not finish. You have not opened the report yet' };
 /** The dot beside a PR: it blinks while a review runs, and changes color when the user should look. */
@@ -31,7 +31,7 @@ export const close = () => { $('#over').innerHTML = ''; };
 /** The Review menu. The best fit for this PR comes first. */
 export function menu(pr, run, onStart) {
   if ($('.pop')) return close();
-  const order = pr.mine ? ['verify-diff', 'review-branch', 'mp-code-review', 'pr-review'] : ['pr-review', 'review-branch', 'mp-code-review', 'verify-diff'], t = S.usage?.typical ?? {};
+  const order = pr.mine ? ['verify-diff', 'mp-code-review', 'pr-review'] : ['pr-review', 'mp-code-review', 'verify-diff'], t = S.usage?.typical ?? {};
   $('#over').innerHTML = `<div class="pop" role="menu">${run ? `<button class="o" role="menuitem" data-last><b>${busy(run) ? 'See the review in progress' : 'See the last review'}</b><small>${esc(name(run.skill))}${run.head !== pr.head ? ', before the latest commits' : ''}</small></button>` : ''}
     ${order.map((s) => `<button class="o" role="menuitem" data-a="${s}" ${busy(run) ? 'disabled style="opacity:.45"' : ''}><b>${s}</b><small>${ABOUT[s][pr.mine ? 0 : 1] ?? ABOUT[s][0]}${t[s] ? ` Usually <b>${tok(t[s])}</b> tokens.` : ''}</small></button>`).join('')}
     <label class="deep"><input type="checkbox" id="deep">Deeper pr-review. Finds more, uses more.</label>
@@ -48,7 +48,7 @@ export async function cmuxMenu(pr) {
   if (S.pr !== pr.id || !$('#cmux') || $('.pop')) return; // the user moved on while cmux answered
   const item = (skill, title, text, off) => `<button class="o" role="menuitem" data-c="${skill}" ${off ? 'disabled style="opacity:.45"' : ''}><b>${title}</b><small>${text}</small></button>`;
   $('#over').innerHTML = `<div class="pop" role="menu" aria-label="cmux">${t.open ? item('', 'Go to session', t.session === 'busy' ? 'Claude is working.' : t.session ? 'Claude is ready for you.' : 'Claude may have a question for you.') : ''}
-    ${['verify-diff', 'review-branch'].map((s) => item(s, s, ABOUT[s][0], !t.ready || t.session === 'busy')).join('')}
+    ${item('verify-diff', 'verify-diff', ABOUT['verify-diff'][0], !t.ready || t.session === 'busy')}
     <div class="f">${t.ready ? 'Runs in a new tab of this PR’s cmux workspace. The report stays in the terminal, and its tokens are not counted here.' : esc(t.note)}</div></div>`;
   $$('.pop [data-c]').forEach((b) => (b.onclick = () => {
     close(); void ask('Opening cmux. The first time can take a minute.');
